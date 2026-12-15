@@ -204,6 +204,10 @@ describe("ToolOnize app", () => {
     await u.click(within(dialog).getByRole("button", { name: "Save group" }));
     await u.click(await within(dialog).findByRole("button", { name: "Review group" }));
     expect(within(dialog).getByRole("heading", { name: "Start group: Run tests" })).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(within(dialog).getByRole("button", { name: "Start group" })).toHaveFocus();
+    await u.tab();
+    expect(within(dialog).getByRole("button", { name: "Back" })).toHaveFocus();
     expect(within(dialog).getByText("Shell api")).toBeInTheDocument();
     expect(within(dialog).queryByText("Shell spare")).not.toBeInTheDocument();
     expect(commandsCalled()).not.toContain("workspace_run_launch_group");
@@ -217,6 +221,33 @@ describe("ToolOnize app", () => {
     });
     expect(commandsCalled()).not.toContain("session_start");
     expect(commandsCalled()).not.toContain("member_launch");
+  });
+
+  it("keeps forward and backward tabbing inside the group removal confirmation", async () => {
+    const u = user();
+    core.workspaces = [
+      workspace([member("a")], {
+        launch_groups: [{ id: "lg-one", name: "Saved tests", member_ids: ["a"] }],
+      }),
+    ];
+    core.active = "ws1";
+    render(<App />);
+    await u.click(await screen.findByRole("button", { name: "Launch groups" }));
+    const dialog = screen.getByRole("dialog", { name: "Launch groups" });
+
+    await u.click(within(dialog).getByRole("button", { name: "Remove group" }));
+    const message = within(dialog).getByText(/Remove Saved tests\?/);
+    expect(message).toHaveFocus();
+    await u.tab();
+    const back = within(dialog).getByRole("button", { name: "Back" });
+    expect(back).toHaveFocus();
+
+    await u.click(back);
+    await u.click(within(dialog).getByRole("button", { name: "Remove group" }));
+    expect(within(dialog).getByText(/Remove Saved tests\?/)).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(within(dialog).getByRole("button", { name: "Remove group" })).toHaveFocus();
+    expect(commandsCalled()).not.toContain("workspace_delete_launch_group");
   });
 
   it("keeps the group review open when the native core rejects a stale selection", async () => {
