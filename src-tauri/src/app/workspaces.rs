@@ -37,6 +37,7 @@ impl Core {
             color: w.color.clone(),
             project_dir: w.project_dir.clone(),
             members,
+            launch_groups: w.launch_groups.clone(),
         }
     }
 
@@ -311,6 +312,10 @@ impl Core {
                     .unwrap_or_else(|| m.launcher_id.clone())
             });
             w.members.retain(|m| m.id != member_id);
+            for group in &mut w.launch_groups {
+                group.member_ids.retain(|id| id != member_id);
+            }
+            w.launch_groups.retain(|group| !group.member_ids.is_empty());
             if w.layout.focused_member.as_deref() == Some(member_id) {
                 w.layout.focused_member = None;
             }

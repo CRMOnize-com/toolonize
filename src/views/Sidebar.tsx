@@ -1,5 +1,5 @@
 /** Navigation: workspaces, Launchers review queue, Activity, Settings. */
-import { useMemo, useRef } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { TagDot } from "../lib/colors";
 import { api } from "../lib/ipc";
 import { createWorkspace, importWorkspaceText, selectWorkspace, setView } from "../lib/actions";
@@ -8,6 +8,7 @@ import { readFileText } from "../lib/files";
 import { formatProgress, installUpdate } from "../lib/updates";
 import { attempt, notify, useAppState } from "../state/store";
 import { t } from "../i18n";
+import brandIcon from "../../docs/images/logo.svg?url";
 
 function UpdateBadge() {
   const update = useAppState((s) => s.update);
@@ -57,6 +58,17 @@ function WatchBadge() {
   );
 }
 
+function workspaceSearchKey(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/\u0640/g, "")
+    .replace(/[\u064b-\u0652]/g, "")
+    .replace(/\u0670/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .toLowerCase()
+    .trim();
+}
+
 export function Sidebar() {
   const workspaces = useAppState((s) => s.workspaces);
   const active = useAppState((s) => s.active);
@@ -64,6 +76,22 @@ export function Sidebar() {
   const registry = useAppState((s) => s.registry);
   const sessions = useAppState((s) => s.sessions);
   const fileInput = useRef<HTMLInputElement>(null);
+  const workspaceList = useRef<HTMLUListElement>(null);
+  const workspaceSearch = useRef<HTMLInputElement>(null);
+  const workspaceListId = useId();
+  const [query, setQuery] = useState("");
+  const searchKey = workspaceSearchKey(query);
+  const shown = useMemo(
+    () =>
+      searchKey
+        ? workspaces.filter((w) => workspaceSearchKey(w.name).includes(searchKey))
+        : workspaces,
+    [searchKey, workspaces]
+  );
+  const openWorkspace = (id: string) => {
+    setQuery("");
+    void selectWorkspace(id);
+  };
   const reviewCount = useMemo(
     () => registry?.entries.filter((e) => e.review_pending && !e.decision.hidden).length ?? 0,
     [registry]
@@ -80,10 +108,11 @@ export function Sidebar() {
   return (
     <nav className="sidebar" aria-label={t("Main")}>
       <div className="brand">
-        <span className="brand-mark" aria-hidden="true">
-          ▣
+        <img className="brand-logo" src={brandIcon} alt="" />
+        <span className="brand-name">
+          {t("ToolOnize")}
+          <span className="brand-byline">{t("by CRMOnize")}</span>
         </span>
-        <span className="brand-name">{t("ToolOnize")}</span>
       </div>
       <div className="nav-section">
         <div className="nav-heading">
@@ -98,8 +127,46 @@ export function Sidebar() {
             +
           </button>
         </div>
-        <ul className="nav-list">
-          {workspaces.map((w) => (
+        {workspaces.length > 0 && (
+          <div className="workspace-search">
+            <input
+              ref={workspaceSearch}
+              type="search"
+              className="input input-sm workspace-search-input"
+              dir="auto"
+              aria-label={t("Search workspaces")}
+              aria-controls={workspaceListId}
+              placeholder={t("Find a workspace…")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  setQuery("");
+                } else if (e.key === "ArrowDown" && shown.length > 0) {
+                  e.preventDefault();
+                  workspaceList.current?.querySelector("button")?.focus();
+                } else if (e.key === "Enter" && searchKey && shown.length === 1) {
+                  e.preventDefault();
+                  openWorkspace(shown[0].id);
+                }
+              }}
+            />
+            {searchKey && (
+              <span
+                className={shown.length ? "sr-only" : "muted small workspace-search-empty"}
+                role="status"
+              >
+                {shown.length
+                  ? t("Matching workspaces: {n}", { n: shown.length })
+                  : t("No matching workspaces")}
+              </span>
+            )}
+          </div>
+        )}
+        <ul className="nav-list" id={workspaceListId} ref={workspaceList}>
+          {shown.map((w) => (
             <li key={w.id}>
               <button
                 type="button"
@@ -107,7 +174,23 @@ export function Sidebar() {
                   view === "workspace" && active === w.id ? "nav-item nav-item-active" : "nav-item"
                 }
                 aria-current={view === "workspace" && active === w.id ? "page" : undefined}
-                onClick={() => void selectWorkspace(w.id)}
+                onClick={() => openWorkspace(w.id)}
+                onKeyDown={(e) => {
+                  if (!searchKey || e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setQuery("");
+                    workspaceSearch.current?.focus();
+                  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const row = e.currentTarget.parentElement;
+                    const sibling =
+                      e.key === "ArrowDown" ? row?.nextElementSibling : row?.previousElementSibling;
+                    const button = sibling?.querySelector("button");
+                    if (button) button.focus();
+                    else if (e.key === "ArrowUp") workspaceSearch.current?.focus();
+                  }
+                }}
               >
                 <TagDot color={w.color} />
                 <span className="nav-label">{w.name}</span>

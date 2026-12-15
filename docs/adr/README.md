@@ -23,3 +23,4 @@ Each record explains one significant decision: the context, what was decided, th
 | [017](017-open-at-login.md) | Open at login | Accepted |
 | [018](018-arabic-localization.md) | Arabic interface and right-to-left layout | Accepted |
 | [019](019-in-app-updates.md) | In-app updates from signed GitHub releases | Accepted |
+| [020](020-local-launch-groups.md) | Local, explicit groups of existing terminal members | Proposed |

@@ -248,6 +248,18 @@ export interface LayoutState {
   focused_member: string | null;
 }
 
+export interface LaunchGroup {
+  id: string;
+  name: string;
+  member_ids: string[];
+}
+
+export interface LaunchGroupOutcome {
+  member_id: string;
+  outcome: "started" | "existing" | "denied";
+  reason: string | null;
+}
+
 export interface WorkspaceView {
   id: string;
   name: string;
@@ -260,6 +272,7 @@ export interface WorkspaceView {
   color: ColorTag | null;
   project_dir: string | null;
   members: MemberView[];
+  launch_groups?: LaunchGroup[];
 }
 
 export interface OpenResult {
@@ -322,6 +335,16 @@ export interface ResumeReport {
   restored: number;
   left_stopped: string[];
   failed: string[];
+  terminals?: ResumeTerminal[];
+  outside_review_limit?: number;
+}
+
+export interface ResumeTerminal {
+  workspace_id: string;
+  member_id: string;
+  title: string;
+  outcome:
+    { kind: "restored" | "left_stopped" | "restore_disabled" } | { kind: "failed"; reason: string };
 }
 
 /** Result of an update check (ADR-019). */
@@ -479,6 +502,20 @@ export const api = {
     workspaceId: string,
     choice: { start_terminals: boolean; launch_external: boolean } | null
   ) => invoke<OpenResult>("workspace_open", { workspaceId, choice }),
+  saveLaunchGroup: (
+    workspaceId: string,
+    groupId: string | null,
+    name: string,
+    memberIds: string[]
+  ) => invoke<string>("workspace_save_launch_group", { workspaceId, groupId, name, memberIds }),
+  deleteLaunchGroup: (workspaceId: string, groupId: string) =>
+    invoke<void>("workspace_delete_launch_group", { workspaceId, groupId }),
+  runLaunchGroup: (workspaceId: string, groupId: string, expectedMemberIds: string[]) =>
+    invoke<LaunchGroupOutcome[]>("workspace_run_launch_group", {
+      workspaceId,
+      groupId,
+      expectedMemberIds,
+    }),
   exportWorkspace: (workspaceId: string, machineBound: boolean) =>
     invoke<string>("workspace_export", { workspaceId, machineBound }),
   importWorkspace: (bundle: string) => invoke<ImportReport>("workspace_import", { bundle }),

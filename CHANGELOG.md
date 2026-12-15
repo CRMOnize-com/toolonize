@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## Unreleased
 
+### Added
+
+- Save named local launch groups and selectively start existing terminal members after reviewing the selection.
+
+- Search workspace names from the sidebar, with keyboard navigation and Arabic and English matching.
+
 ### Fixed
 
 - The command palette keeps keyboard focus inside the dialog, returns focus on dismissal, and scrolls keyboard-selected results into view.

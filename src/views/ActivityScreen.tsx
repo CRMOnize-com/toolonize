@@ -1,4 +1,6 @@
 /** Running sessions across workspaces and the local audit log. */
+import { SessionReview } from "../components/SessionReview";
+import { ScreenHeader } from "../components/ScreenHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type AuditEntry, type ViewState } from "../lib/ipc";
 import { closeSession, selectWorkspace, stopSession } from "../lib/actions";
@@ -89,143 +91,162 @@ export function ActivityScreen() {
 
   return (
     <section className="activity" aria-label={t("Activity")}>
-      <header className="ws-header">
-        <h1 className="ws-title">{t("Activity")}</h1>
-      </header>
-      <h2 className="subhead">{t("Terminal sessions")}</h2>
-      {list.length === 0 ? (
-        <p className="muted">
+      <ScreenHeader
+        title={t("Activity")}
+        description={t("See terminal sessions and review local execution decisions.")}
+      />
+      <SessionReview />
+      <section className="screen-section" aria-labelledby="sessions-heading">
+        <h2 className="subhead" id="sessions-heading">
+          {t("Terminal sessions")}
+        </h2>
+        {list.length === 0 ? (
+          <p className="muted">
+            {t(
+              "No sessions. Terminals keep running while ToolOnize is open, even if the window reloads."
+            )}
+          </p>
+        ) : (
+          <div
+            className="screen-table"
+            role="region"
+            aria-labelledby="sessions-heading"
+            tabIndex={0}
+          >
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t("Terminal")}</th>
+                  <th>{t("Workspace")}</th>
+                  <th>{t("State")}</th>
+                  <th>{t("Shown")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((s) => (
+                  <tr key={s.session_id}>
+                    <td>{s.title}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => void selectWorkspace(s.workspace_id)}
+                      >
+                        {wsName(s.workspace_id)}
+                      </button>
+                    </td>
+                    <td>{processLabel(s)}</td>
+                    <td>{VIEW_LABELS[s.view_state]}</td>
+                    <td className="row-gap">
+                      {s.process_state.kind === "running" && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => void stopSession(s.session_id, s.title)}
+                        >
+                          {t("Stop")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void closeSession(s.session_id)}
+                      >
+                        {t("Close")}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className="screen-section" aria-labelledby="audit-heading">
+        <h2 className="subhead" id="audit-heading">
+          {t("Execution audit log")}
+        </h2>
+        <p className="muted small">
           {t(
-            "No sessions. Terminals keep running while ToolOnize is open, even if the window reloads."
+            "Every start, launch, approval and authorization decision is recorded locally. Command arguments, environment and terminal output are never logged."
           )}
         </p>
-      ) : (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{t("Terminal")}</th>
-              <th>{t("Workspace")}</th>
-              <th>{t("State")}</th>
-              <th>{t("Shown")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((s) => (
-              <tr key={s.session_id}>
-                <td>{s.title}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => void selectWorkspace(s.workspace_id)}
-                  >
-                    {wsName(s.workspace_id)}
-                  </button>
-                </td>
-                <td>{processLabel(s)}</td>
-                <td>{VIEW_LABELS[s.view_state]}</td>
-                <td className="row-gap">
-                  {s.process_state.kind === "running" && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => void stopSession(s.session_id, s.title)}
-                    >
-                      {t("Stop")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => void closeSession(s.session_id)}
-                  >
-                    {t("Close")}
-                  </button>
-                </td>
+        <div className="row-gap screen-toolbar audit-tools">
+          <input
+            className="input input-sm grow"
+            placeholder={t("Filter by action, terminal, workspace or detail")}
+            aria-label={t("Filter the audit log")}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <select
+            className="input input-sm"
+            aria-label={t("Outcome")}
+            value={outcome}
+            onChange={(e) => setOutcome(e.target.value as typeof outcome)}
+          >
+            <option value="">{t("All outcomes")}</option>
+            <option value="allowed">{t("Allowed")}</option>
+            <option value="denied">{t("Denied")}</option>
+            <option value="failed">{t("Failed")}</option>
+            <option value="recorded">{t("Recorded")}</option>
+          </select>
+          <button type="button" className="btn btn-sm" onClick={() => void load()}>
+            {t("Refresh")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={async () => {
+              const path = await attempt(
+                () => api.exportAudit(),
+                t("Could not export the audit log")
+              );
+              if (path) notify("info", `Audit log saved to ${path}`);
+            }}
+          >
+            {t("Export")}
+          </button>
+        </div>
+        <div className="screen-table" role="region" aria-labelledby="audit-heading" tabIndex={0}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("Time")}</th>
+                <th>{t("Action")}</th>
+                <th>{t("Outcome")}</th>
+                <th>{t("Terminal or launcher")}</th>
+                <th>{t("Workspace")}</th>
+                <th>{t("Detail")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <h2 className="subhead">{t("Execution audit log")}</h2>
-      <p className="muted small">
-        {t(
-          "Every start, launch, approval and authorization decision is recorded locally. Command arguments, environment and terminal output are never logged."
-        )}
-      </p>
-      <div className="row-gap audit-tools">
-        <input
-          className="input input-sm grow"
-          placeholder={t("Filter by action, terminal, workspace or detail")}
-          aria-label={t("Filter the audit log")}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <select
-          className="input input-sm"
-          aria-label={t("Outcome")}
-          value={outcome}
-          onChange={(e) => setOutcome(e.target.value as typeof outcome)}
-        >
-          <option value="">{t("All outcomes")}</option>
-          <option value="allowed">{t("Allowed")}</option>
-          <option value="denied">{t("Denied")}</option>
-          <option value="failed">{t("Failed")}</option>
-          <option value="recorded">{t("Recorded")}</option>
-        </select>
-        <button type="button" className="btn btn-sm" onClick={() => void load()}>
-          {t("Refresh")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={async () => {
-            const path = await attempt(
-              () => api.exportAudit(),
-              t("Could not export the audit log")
-            );
-            if (path) notify("info", `Audit log saved to ${path}`);
-          }}
-        >
-          {t("Export")}
-        </button>
-      </div>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>{t("Time")}</th>
-            <th>{t("Action")}</th>
-            <th>{t("Outcome")}</th>
-            <th>{t("Terminal or launcher")}</th>
-            <th>{t("Workspace")}</th>
-            <th>{t("Detail")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((a, i) => (
-            <tr key={`${a.at}-${i}`}>
-              <td className="small">{new Date(a.at).toLocaleString()}</td>
-              <td title={a.action}>{a.label}</td>
-              <td>
-                <span className={`chip chip-outcome-${a.outcome}`}>{a.outcome}</span>
-              </td>
-              <td className="small break" title={a.launcher_id ?? undefined}>
-                {a.what}
-              </td>
-              <td className="small">{a.where}</td>
-              <td className="small">{a.detail ?? ""}</td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan={6} className="muted small">
-                {audit.length ? "Nothing matches the filter." : "No entries yet."}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+            </thead>
+            <tbody>
+              {rows.map((a, i) => (
+                <tr key={`${a.at}-${i}`}>
+                  <td className="small">{new Date(a.at).toLocaleString()}</td>
+                  <td title={a.action}>{a.label}</td>
+                  <td>
+                    <span className={`chip chip-outcome-${a.outcome}`}>{a.outcome}</span>
+                  </td>
+                  <td className="small break" title={a.launcher_id ?? undefined}>
+                    {a.what}
+                  </td>
+                  <td className="small">{a.where}</td>
+                  <td className="small">{a.detail ?? ""}</td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="muted small">
+                    {audit.length ? t("Nothing matches the filter.") : t("No entries yet.")}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>
   );
 }

@@ -66,6 +66,14 @@ workspace's startup policy allowed it.
   longer exist are removed at startup.
 - **Defaults.** Both switches are on: this is the behaviour users ask for,
   and it matches what users expect from terminals that restore sessions.
+- **Startup review.** Activity shows the outcome for remembered terminals in
+  the current run, including commands left stopped, disabled restoration
+  and failures. The report is held in memory only; it includes no saved
+  output, command arguments or working directories. Review remains bounded
+  to the existing startup limit of 64 terminals. After explicit confirmation
+  a stopped item can start individually using the normal authorized start
+  path and its current settings, without opening the workspace or starting
+  other terminals. Existing sessions are not restarted by the review.
 - New command: `memory_forget`. No new dependencies.
 
 ## Consequences

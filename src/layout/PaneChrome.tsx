@@ -41,7 +41,13 @@ export function PaneActions({ workspaceId, memberId }: { workspaceId: string; me
   const live = !!session && ["running", "starting"].includes(session.process_state.kind);
   return (
     <span className="pane-actions" onMouseDown={(e) => e.stopPropagation()}>
-      {session && <span className="muted small pane-state">{processLabel(session)}</span>}
+      {session && (
+        <span
+          className={`muted small pane-state${session.process_state.kind === "running" ? " pane-state-live" : ""}`}
+        >
+          {processLabel(session)}
+        </span>
+      )}
       {cwd && (
         <span
           className="pane-cwd muted small"

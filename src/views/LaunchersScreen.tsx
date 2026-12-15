@@ -6,6 +6,7 @@
  * become runnable as workspace members, and only after review when their
  * classification requires it.
  */
+import { ScreenHeader } from "../components/ScreenHeader";
 import { useEffect, useMemo, useState } from "react";
 import { api, type HostList, type RegistryEntry, type SyntheticSpec } from "../lib/ipc";
 import { addLauncher } from "../lib/actions";
@@ -96,7 +97,7 @@ function Detail({ entry }: { entry: RegistryEntry }) {
       void api.acknowledge([entry.launcher_id]).catch(() => undefined);
   }, [entry.launcher_id, entry.change]);
   return (
-    <aside className="detail" aria-label={`Details for ${entryName(entry)}`}>
+    <aside className="detail" aria-label={t("Details for {name}", { name: entryName(entry) })}>
       <h2 className="detail-title">{entryName(entry)}</h2>
       <Badges entry={entry} />
       {entry.issues.length > 0 && (
@@ -151,7 +152,7 @@ function Detail({ entry }: { entry: RegistryEntry }) {
         {entry.executable && (
           <button
             type="button"
-            className="btn btn-primary"
+            className={entry.review_pending ? "btn" : "btn btn-primary"}
             onClick={() => void addToWorkspace(entry)}
           >
             {t("Add to workspace…")}
@@ -467,15 +468,19 @@ export function LaunchersScreen() {
 
   return (
     <section className="launchers" aria-label={t("Launchers")}>
-      <header className="ws-header">
-        <h1 className="ws-title">{t("Launchers")}</h1>
-        <span className="muted small">
-          {t("{n} found · nothing was executed during discovery", { n: entries.length })}
-          {registry?.last_scan_ms
-            ? ` · scanned ${new Date(registry.last_scan_ms).toLocaleTimeString()}`
-            : ""}
-        </span>
-        <div className="ws-actions">
+      <ScreenHeader
+        title={t("Launchers")}
+        description={
+          <>
+            {t("{n} found · nothing was executed during discovery", { n: entries.length })}
+            {registry?.last_scan_ms
+              ? t(" · scanned {time}", {
+                  time: new Date(registry.last_scan_ms).toLocaleTimeString(),
+                })
+              : ""}
+          </>
+        }
+        actions={
           <button
             type="button"
             className="btn btn-sm"
@@ -486,25 +491,27 @@ export function LaunchersScreen() {
               setScanning(false);
             }}
           >
-            {scanning ? "Scanning…" : "Rescan"}
+            {scanning ? t("Scanning…") : t("Rescan")}
           </button>
+        }
+      />
+      <div className="screen-toolbar launcher-toolbar">
+        <div className="filters" role="tablist" aria-label={t("Filter launchers")}>
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.id}
+              className={filter === f.id ? "seg seg-active" : "seg"}
+              onClick={() => setFilter(f.id)}
+            >
+              {t(f.label)} <span className="count">{counts[f.id]}</span>
+            </button>
+          ))}
         </div>
-      </header>
-      <div className="filters" role="tablist" aria-label={t("Filter launchers")}>
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === f.id}
-            className={filter === f.id ? "seg seg-active" : "seg"}
-            onClick={() => setFilter(f.id)}
-          >
-            {t(f.label)} <span className="count">{counts[f.id]}</span>
-          </button>
-        ))}
         <input
-          className="input input-sm"
+          className="input input-sm launcher-search"
           placeholder={t("Search")}
           aria-label={t("Search launchers")}
           value={query}
@@ -546,7 +553,11 @@ export function LaunchersScreen() {
               <span className="muted small launcher-origin">{e.origin_label}</span>
             </li>
           ))}
-          {shown.length === 0 && <li className="muted empty-list">{t("Nothing here.")}</li>}
+          {shown.length === 0 && (
+            <li role="presentation" className="muted empty-list">
+              <span role="status">{t("Nothing here.")}</span>
+            </li>
+          )}
         </ul>
         {current ? (
           <Detail key={current.launcher_id} entry={current} />
