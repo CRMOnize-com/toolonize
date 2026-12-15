@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ToolOnize Teams</title>
+  <link rel="stylesheet" href="/board.css" />
+  <script src="/board.js" defer></script>
+  <main>
+    <header>
+      <div>
+        <span class="tag">نسخة تجريبية</span>
+        <h1>ToolOnize Teams</h1>
+        <p>لوحة الشغل والتسليمات، مش مراقبة التيرمينال.</p>
+      </div>
+      <button id="logout" hidden>خروج</button>
+    </header>
+    <form id="signin">
+      <label
+        >مفتاح الدخول
+        <input
+          name="key"
+          type="password"
+          autocomplete="off"
+          minlength="43"
+          maxlength="43"
+          required
+          dir="ltr"
+      /></label>
+      <button>دخول</button>
+    </form>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <div id="board"></div>
+  </main>
+</html>

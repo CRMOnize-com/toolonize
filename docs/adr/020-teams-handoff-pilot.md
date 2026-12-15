@@ -1,0 +1,24 @@
+# ADR 020: Separate Teams handoff metadata from desktop execution
+
+- Status: Proposed, exercised as a local pilot
+- Scope: ToolOnize Teams only
+
+## Context
+
+Developers need to resume a shared task under their own identity without inheriting another user's terminal, credentials or unpushed changes.
+Project leads need actionable progress rather than employee surveillance.
+
+## Decision
+
+Pilot a separate, single-company process using loopback HTTP and SQLite. Explicit project membership authorizes access to records.
+A manager can withdraw a pending handoff in that project. Only the assigned member can publish task context and offer a handoff.
+Only the named recipient can accept; each mutation includes an expected version and is recorded in the same SQLite transaction as the task change.
+Initial ownership stays with the author until a handoff is offered; while pending, no party can update the context until accepted or withdrawn.
+Human-entered work metadata is advisory and never interpreted as a command or filesystem path. The existing desktop process/IPC and storage model remain unchanged.
+
+## Consequences
+
+The pilot proves the shared board, access checks and handoff workflow independent of individual desktops. It does not replace Git transport,
+manage employee sessions, or automatically verify branch accessibility. No new third-party dependencies. The Python stdlib HTTP server is
+for loopback testing only. A production company edition requires hardened runtime and company identity, revocable enrollment,
+retention/backup controls, and desktop integration for explicitly shared metadata. Remote execution and monitoring were rejected for this phase.
