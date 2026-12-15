@@ -303,6 +303,47 @@ describe("ToolOnize app", () => {
     expect(screen.getByText(/open-source product by CRMOnize/)).toBeInTheDocument();
   });
 
+  it("keeps command palette keyboard focus inside and restores the opener on dismissal", async () => {
+    core.workspaces = [workspace([member("a")])];
+    core.active = "ws1";
+    const u = user();
+    render(<App />);
+    const opener = await screen.findByRole("button", { name: "Settings" });
+    opener.focus();
+    fireEvent.keyDown(opener, { code: "KeyP", key: "P", ctrlKey: true, shiftKey: true });
+    const input = await screen.findByRole("combobox", { name: "Type a command" });
+    expect(input).toHaveFocus();
+    await u.tab();
+    expect(input).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(input).toHaveFocus();
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it("reveals the next palette result and does not execute a command during composition", async () => {
+    core.workspaces = [workspace([member("a")])];
+    core.active = "ws1";
+    render(<App />);
+    await screen.findByRole("heading", { name: "Project Phoenix" });
+    fireEvent.keyDown(window, { code: "KeyP", key: "P", ctrlKey: true, shiftKey: true });
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const input = within(palette).getByRole("combobox");
+    const [, next] = within(palette).getAllByRole("option");
+    const reveal = vi.fn();
+    next.scrollIntoView = reveal;
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute("aria-activedescendant", next.id);
+    expect(reveal).toHaveBeenCalledWith({ block: "nearest" });
+    fireEvent.change(input, { target: { value: "settings" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(palette).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Project Phoenix" })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+  });
+
   it("surfaces a recovered-state report on startup", async () => {
     handlers.set("app_startup_info", () => ({
       load_report: {

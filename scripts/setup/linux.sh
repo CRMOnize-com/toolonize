@@ -134,7 +134,14 @@ optional_package() {
 
 pkg_installed() {
   case "$PM" in
-    apt) dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^ii' ;;
+    apt)
+      if dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^ii'; then
+        return 0
+      fi
+      # Newer Debian/Ubuntu provide the pkg-config executable via pkgconf.
+      [ "$1" = pkg-config ] && command -v pkg-config >/dev/null 2>&1 &&
+        dpkg-query -W -f='${db:Status-Abbrev}' pkgconf 2>/dev/null | grep -q '^ii'
+      ;;
     dnf | zypper) rpm -q --whatprovides "$1" >/dev/null 2>&1 ;;
     pacman) pacman -Q "$1" >/dev/null 2>&1 ;;
     *) return 1 ;;

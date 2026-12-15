@@ -270,5 +270,24 @@ printf '%s' "$line" | grep -qF "zypper --non-interactive install" &&
   ! printf '%s' "$line" | grep -qF "pkgconfig(gtk+-3.0)" &&
   ok "opensuse: zypper by pkg-config capability" || bad "opensuse: zypper ($line)"
 
+# 20. Apt can provide pkg-config through the installed pkgconf package.
+new_case apt-pkgconf ubuntu
+all_apt_dev
+sed -i '/^pkg-config$/d' "$CASE/installed"
+install_pkgs pkgconf
+good_toolchain
+stub pkg-config 'echo 2.5.1'
+run --check --no-optional
+[ "$RC" = 0 ] && has "Required missing: 0" &&
+  ok "apt: pkgconf satisfies pkg-config when its executable is present" ||
+  bad "apt: pkgconf provider (rc=$RC)"
+
+# 21. A package alone is not enough if its executable cannot be found.
+rm -f "$STUBS/pkg-config"
+run --check --no-optional
+[ "$RC" = 1 ] && has "[MISSING]  pkg-config" &&
+  ok "apt: pkgconf without the executable is not accepted" ||
+  bad "apt: missing pkg-config executable (rc=$RC)"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]
