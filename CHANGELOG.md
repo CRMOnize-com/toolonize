@@ -6,14 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-15
+
 ### Added
 
 - Save named local launch groups and selectively start existing terminal members after reviewing the selection.
 
 - Search workspace names from the sidebar, with keyboard navigation and Arabic and English matching.
 
+- Review the last session and explicitly start one stopped terminal without restarting the others.
+
+### Changed
+
+- Refreshed the workbench appearance and layout for narrower windows.
+
 ### Fixed
 
+- Launch-group confirmations retain focus when navigating with Tab and Shift+Tab.
+- Linux file watching retries transient startup exhaustion without changing system limits.
+- Updated Rust and npm dependency lockfiles for reported security and supply-chain issues.
 - The command palette keeps keyboard focus inside the dialog, returns focus on dismissal, and scrolls keyboard-selected results into view.
 
 ## 0.2.2 — 2026-11-28

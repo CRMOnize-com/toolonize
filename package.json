@@ -1,7 +1,7 @@
 {
   "name": "toolonize",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "description": "ToolOnize — Your existing dev tools. One persistent workspace. An open-source product by CRMOnize.",
   "author": "CRMOnize",
