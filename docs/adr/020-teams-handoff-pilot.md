@@ -14,7 +14,11 @@ Pilot a separate, single-company process using loopback HTTP and SQLite. Explici
 A manager can withdraw a pending handoff in that project. Only the assigned member can publish task context and offer a handoff.
 Only the named recipient can accept; each mutation includes an expected version and is recorded in the same SQLite transaction as the task change.
 Initial ownership stays with the author until a handoff is offered; while pending, no party can update the context until accepted or withdrawn.
-Human-entered work metadata is advisory and never interpreted as a command or filesystem path. The existing desktop process/IPC and storage model remain unchanged.
+Human-entered work metadata is advisory and never interpreted as a command or filesystem path. The existing desktop process/IPC and storage model remain unchanged. The scoped persistence exception applies only to the
+standalone loopback pilot using fictional data. Desktop `persist::Store` is not a server database: it cannot provide the shared
+transaction, foreign-key constraints and version check required across multiple pilot browser sessions. SQLite owns the pilot
+file; no application code edits it directly. The release gate for a real company installation must specify backup/restore,
+integrity checks and retention before any real team data is accepted.
 
 ## Consequences
 

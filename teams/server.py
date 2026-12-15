@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import mimetypes
 import os
 from pathlib import Path
 import re
@@ -277,7 +278,8 @@ def main():
     member.add_argument("project", type=int)
     member.add_argument("person", type=int)
     commands.add_parser("revoke").add_argument("person", type=int)
-    commands.add_parser("serve").add_argument("--port", type=int, default=8765)
+    serve = commands.add_parser("serve")
+    serve.add_argument("--port", type=int, default=8765)
     a = cli.parse_args()
     s = Store(a.db)
     if a.command == "person":
@@ -290,11 +292,18 @@ def main():
     elif a.command == "revoke":
         s.revoke(a.person)
     else:
-        base = Path(__file__).parent
-        files = {route: ((base / name).read_bytes(), mime) for route, name, mime in (
-            ("/", "index.html", "text/html; charset=utf-8"),
-            ("/board.js", "board.js", "text/javascript; charset=utf-8"),
-            ("/board.css", "board.css", "text/css; charset=utf-8"))}
+        base = Path(__file__).parent / ".local/web"
+        index = base / "index.html"
+        if not index.is_file():
+            cli.error("Build the pilot dashboard first: npm run teams:build")
+        files = {"/": (index.read_bytes(), "text/html; charset=utf-8")}
+        for asset in (base / "assets").iterdir():
+            if asset.is_file() and re.fullmatch(r"[A-Za-z0-9_-]+\.(js|css)", asset.name):
+                mime = mimetypes.guess_type(asset.name)[0]
+                # Keep the module MIME explicit across Python platforms.
+                if asset.suffix == ".js":
+                    mime = "text/javascript"
+                files["/assets/" + asset.name] = (asset.read_bytes(), mime + "; charset=utf-8")
         with ThreadingHTTPServer(("127.0.0.1", a.port), handler(s, files)) as server:
             print(f"Teams pilot listening on loopback port {server.server_port}", flush=True)
             server.serve_forever()

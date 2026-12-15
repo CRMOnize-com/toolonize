@@ -1,22 +1,27 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ToolOnize Teams</title>
   <link rel="stylesheet" href="/board.css" />
-  <script src="/board.js" defer></script>
+  <script type="module" src="/board.js"></script>
   <main>
     <header>
       <div>
-        <span class="tag">نسخة تجريبية</span>
+        <span class="tag" data-label="Pilot"></span>
         <h1>ToolOnize Teams</h1>
-        <p>لوحة الشغل والتسليمات، مش مراقبة التيرمينال.</p>
+        <p data-label="Work and handoffs, without terminal monitoring."></p>
       </div>
-      <button id="logout" hidden>خروج</button>
+      <div class="line">
+        <select id="language" aria-label="Board language">
+          <option value="en">English</option>
+          <option value="ar" lang="ar">العربية</option></select
+        ><button id="logout" data-label="Sign out of Teams" hidden></button>
+      </div>
     </header>
     <form id="signin">
       <label
-        >مفتاح الدخول
+        ><span data-label="Team access key"></span>
         <input
           name="key"
           type="password"
@@ -26,7 +31,7 @@
           required
           dir="ltr"
       /></label>
-      <button>دخول</button>
+      <button data-label="Sign in to Teams"></button>
     </form>
     <p id="notice" role="status" aria-live="polite"></p>
     <div id="board"></div>

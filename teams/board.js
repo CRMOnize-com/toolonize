@@ -1,4 +1,4 @@
-"use strict";
+import { language, setLanguage, t, tk } from "../src/i18n";
 const by = (id) => document.getElementById(id);
 const board = by("board");
 const notice = by("notice");
@@ -6,23 +6,29 @@ const signin = by("signin");
 let key = "";
 let session = 0;
 let busy = false;
-const statusName = { not_run: "لسه ما اتعملش", passed: "ناجح", failed: "فشل", blocked: "متعطل" };
+let latest = null;
+const statusName = {
+  not_run: tk("Not run"),
+  passed: tk("Passed"),
+  failed: tk("Failed"),
+  blocked: tk("Blocked"),
+};
 const actionName = {
-  create: "فتح مهمة",
-  update: "حدّث السياق",
-  offer: "عرض تسليم لـ",
-  accept: "استلم",
-  cancel: "ألغى التسليم",
-  finish: "أنهى المهمة",
+  create: tk("Created task"),
+  update: tk("Updated context"),
+  offer: tk("Offered handoff to"),
+  accept: tk("Accepted handoff"),
+  cancel: tk("Cancelled handoff"),
+  finish: tk("Finished task"),
 };
 const errors = {
-  invalid_credential: "مفتاح الدخول مش صالح.",
-  stale_version: "المهمة اتغيّرت من مكان تاني. حدّث اللوحة قبل التعديل.",
-  commit_required: "ضيف رقم الـ commit كامل.",
-  invalid_recipient: "اختار زميل من نفس المشروع.",
-  not_assigned: "المهمة مش متسندة ليك.",
-  not_allowed: "معندكش صلاحية للعملية دي.",
-  invalid_text: "كمّل البيانات المطلوبة.",
+  invalid_credential: tk("The access key is invalid."),
+  stale_version: tk("The task changed elsewhere. Refresh the board before editing."),
+  commit_required: tk("Enter the full commit ID."),
+  invalid_recipient: tk("Choose a colleague in this project."),
+  not_assigned: tk("This task is not assigned to you."),
+  not_allowed: tk("You cannot perform this action."),
+  invalid_text: tk("Complete the required fields."),
 };
 function el(tag, value, parent) {
   const node = document.createElement(tag);
@@ -59,16 +65,43 @@ function reset() {
   session += 1;
   busy = false;
   key = "";
+  latest = null;
   board.replaceChildren();
+  board.inert = false;
+  by("language").disabled = false;
   signin.reset();
   signin.hidden = false;
   by("logout").hidden = true;
 }
-async function request(data, success = "") {
+const baselines = new WeakMap();
+const fingerprint = (form) => JSON.stringify([...new FormData(form)]);
+function track(form) {
+  baselines.set(form, fingerprint(form));
+}
+function dirty(form) {
+  return baselines.has(form) && baselines.get(form) !== fingerprint(form);
+}
+function hasDirty(except) {
+  return [...board.querySelectorAll("form")].some((form) => form !== except && dirty(form));
+}
+function renderLabels() {
+  for (const node of document.querySelectorAll("[data-label]"))
+    node.textContent = t(node.dataset.label);
+  by("language").setAttribute("aria-label", t("Board language"));
+  by("language").value = language();
+}
+async function request(data, success = "", sourceForm) {
   if (busy) return;
+  if (
+    hasDirty(sourceForm) &&
+    !window.confirm(t("Other forms have unsaved changes. Discard them and continue?"))
+  )
+    return;
   busy = true;
+  board.inert = true;
+  by("language").disabled = true;
   const epoch = session;
-  notice.textContent = "جاري التحميل…";
+  notice.textContent = t("Loading\u2026");
   try {
     const response = await fetch("/api/board", {
       method: data ? "POST" : "GET",
@@ -83,64 +116,76 @@ async function request(data, success = "") {
     if (epoch !== session) return;
     if (!response.ok) {
       if (response.status === 401) reset();
-      notice.textContent = errors[out.error] || "العملية ما اكتملتش. حدّث اللوحة وحاول تاني.";
+      notice.textContent =
+        (Object.hasOwn(errors, out.error) ? t(errors[out.error]) : null) ||
+        t("The action did not complete. Refresh and try again.");
       return;
     }
     signin.hidden = true;
     by("logout").hidden = false;
+    latest = out;
     render(out);
     notice.textContent = success;
   } catch {
-    if (epoch === session) notice.textContent = "تعذّر الاتصال بالسيرفر. حاول تاني.";
+    if (epoch === session) notice.textContent = t("Could not reach the server. Try again.");
   } finally {
-    if (epoch === session) busy = false;
+    if (epoch === session) {
+      busy = false;
+      board.inert = false;
+      by("language").disabled = false;
+    }
   }
 }
 function render({ person, projects }) {
   board.replaceChildren();
-  button("حدّث اللوحة", board, () => request());
-  if (!projects.length) el("p", "مفيش مشاريع متاحة لحسابك.", board);
+  button(t("Refresh board"), board, () => request());
+  if (!projects.length) el("p", t("There are no projects available for this account."), board);
   for (const p of projects) {
     const section = el("section", "", board);
     el("h2", p.name, section);
     const names = new Map(p.people.map((m) => [m.id, m.name]));
     const create = el("form", "", section);
-    input(create, "مهمة جديدة", "title", "", 120);
-    el("button", "أضف مهمة", create);
+    input(create, t("New task"), "title", "", 120);
+    el("button", t("Add task"), create);
+    track(create);
     create.addEventListener("submit", (e) => {
       e.preventDefault();
       request(
         { action: "create", project: p.id, title: create.elements.title.value },
-        "المهمة اتضافت."
+        t("Task added."),
+        create
       );
     });
-    if (!p.tasks.length) el("p", "مفيش مهام في المشروع ده لسه.", section);
+    if (!p.tasks.length) el("p", t("There are no tasks in this project yet."), section);
     for (const task of p.tasks) {
       const card = el("article", "", section);
       el("h3", task.title, card);
       el(
         "p",
-        (task.state === "done"
-          ? "أنهى المهمة: "
-          : task.state === "pending"
-            ? "مستني الاستلام: "
-            : "مسؤول المهمة: ") + names.get(task.assignee),
+        t(
+          task.state === "done"
+            ? tk("Finished by: {name}")
+            : task.state === "pending"
+              ? tk("Waiting for acceptance: {name}")
+              : tk("Assigned to: {name}"),
+          { name: names.get(task.assignee) }
+        ),
         card
       );
       if (task.revision) {
         const summary = el("dl", "", card);
         for (const [title, value, ltr] of [
-          ["الفرع", task.branch, true],
-          ["آخر commit", task.revision, true],
-          ["حالة الاختبار (يدوية)", statusName[task.result]],
-          ["الخطوة الجاية", task.next_step],
+          [t("Branch"), task.branch, true],
+          [t("Latest commit"), task.revision, true],
+          [t("Test status (reported manually)"), t(statusName[task.result])],
+          [t("Next step"), task.next_step],
         ]) {
           el("dt", title, summary);
           if (ltr) el("bdi", value, el("dd", "", summary)).dir = "ltr";
           else el("dd", value, summary);
         }
       }
-      const send = (action, extra = {}, message = "") =>
+      const send = (action, extra = {}, message = "", sourceForm) =>
         request(
           {
             action,
@@ -149,33 +194,54 @@ function render({ person, projects }) {
             version: task.version,
             ...extra,
           },
-          message
+          message,
+          sourceForm
         );
       if (task.state === "pending") {
         if (task.assignee === person)
-          button("استلم الشغل", card, () => send("accept", {}, "استلمت الشغل."));
+          button(t("Accept handoff"), card, () => send("accept", {}, t("Handoff accepted.")));
         if (p.role === "manager" || task.last_offer_by === person) {
-          button("الغِ التسليم", card, () => send("cancel", {}, "التسليم اتلغى."));
+          button(t("Withdraw handoff"), card, () => send("cancel", {}, t("Handoff withdrawn.")));
         }
       } else if (task.state === "working" && task.assignee === person) {
-        button("إنهاء المهمة", card, () => send("finish", {}, "المهمة اتقفلت."));
+        button(t("Finish task"), card, () => {
+          if (dirty(form)) {
+            notice.textContent = t("Save or discard this task's edits before finishing.");
+            return;
+          }
+          send("finish", {}, t("Task finished."));
+        });
         const form = el("form", "", card);
         const grid = el("div", "", form);
         grid.className = "grid";
-        input(grid, "الفرع", "branch", task.branch, 160).dir = "ltr";
-        const sha = input(grid, "آخر commit مرفوع", "revision", task.revision, 64);
+        const branch = input(grid, t("Branch"), "branch", task.branch, 160);
+        branch.dir = "ltr";
+        const sha = input(grid, t("Latest pushed commit"), "revision", task.revision, 64);
         sha.dir = "ltr";
         sha.pattern = "([a-f0-9]{40}|[a-f0-9]{64})";
-        select(grid, "حالة الاختبار", "result", Object.entries(statusName), task.result);
-        const who = select(grid, "التسليم لزميل (اختياري)", "recipient", [
-          ["", "حفظ بدون تسليم"],
+        const result = select(
+          grid,
+          t("Test status"),
+          "result",
+          Object.entries(statusName).map(([id, title]) => [id, t(title)]),
+          task.result
+        );
+        const who = select(grid, t("Hand off to a colleague (optional)"), "recipient", [
+          ["", t("Save without handoff")],
           ...p.people.filter((m) => m.id !== person).map((m) => [m.id, m.name]),
         ]);
-        input(form, "الخطوة الجاية (بدون بيانات سرية)", "next_step", task.next_step, 500);
+        const next = input(
+          form,
+          t("Next step (do not include secrets)"),
+          "next_step",
+          task.next_step,
+          500
+        );
         const confirm = el("label", "", form);
         const pushed = el("input", "", confirm);
         pushed.type = "checkbox";
-        confirm.append("اتأكدت إن الـ commit مرفوع والزميل يقدر يفتحه");
+        pushed.name = "pushed";
+        confirm.append(t("I checked that the commit is pushed and the recipient can access it."));
         pushed.hidden = true;
         confirm.hidden = true;
         who.addEventListener("change", () => {
@@ -184,10 +250,22 @@ function render({ person, projects }) {
           confirm.hidden = !who.value;
           if (!who.value) pushed.checked = false;
         });
-        el("button", "حفظ السياق", form);
+        el("button", t("Save context"), form);
         who.addEventListener("change", () => {
-          form.querySelector("button").textContent = who.value ? "ابعت تسليم" : "حفظ السياق";
+          form.querySelector("button").textContent = who.value
+            ? t("Send handoff")
+            : t("Save context");
         });
+        button(t("Discard edits"), form, () => {
+          form.reset();
+          branch.value = task.branch;
+          sha.value = task.revision;
+          result.value = task.result;
+          next.value = task.next_step;
+          who.value = "";
+          who.dispatchEvent(new Event("change"));
+        });
+        track(form);
         form.addEventListener("submit", (e) => {
           e.preventDefault();
           const fields = {};
@@ -197,20 +275,21 @@ function render({ person, projects }) {
           send(
             who.value ? "offer" : "update",
             fields,
-            who.value ? "التسليم اتبعت، مستني الاستلام." : "السياق اتحفظ."
+            who.value ? t("Handoff sent. Waiting for acceptance.") : t("Context saved."),
+            form
           );
         });
       }
     }
-    el("h3", "آخر نشاط المشروع", section);
+    el("h3", t("Recent project activity"), section);
     const events = el("ul", "", section);
     for (const event of p.events) {
       const line = el("li", "", events);
-      const date = new Date(event.occurred_at).toLocaleString("ar-EG");
+      const date = new Date(event.occurred_at).toLocaleString(language() === "ar" ? "ar-EG" : "en");
       line.textContent = [
         date,
         names.get(event.actor),
-        actionName[event.action],
+        t(actionName[event.action]),
         event.action === "offer" ? names.get(event.recipient) : "",
         event.title,
       ]
@@ -227,6 +306,24 @@ signin.addEventListener("submit", (e) => {
   request();
 });
 by("logout").addEventListener("click", () => {
+  if (hasDirty() && !window.confirm(t("Discard unsaved changes and sign out?"))) return;
   reset();
-  notice.textContent = "خرجت من اللوحة.";
+  notice.textContent = t("Signed out.");
+});
+
+setLanguage("system");
+renderLabels();
+by("language").addEventListener("change", () => {
+  const choice = by("language").value;
+  if (
+    hasDirty() &&
+    !window.confirm(t("Other forms have unsaved changes. Discard them and continue?"))
+  ) {
+    by("language").value = language();
+    return;
+  }
+  setLanguage(choice === "ar" ? "ar" : "en");
+  renderLabels();
+  notice.textContent = "";
+  if (latest) render(latest);
 });
