@@ -1,0 +1,136 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #101823;
+  color: #ebf2f8;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 960px;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+header,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+h1 {
+  margin: 0.4rem 0;
+  text-align: start;
+}
+h2 {
+  margin-top: 0;
+}
+p,
+li,
+dd {
+  overflow-wrap: anywhere;
+}
+header p,
+.muted,
+dt {
+  color: #aec1d2;
+}
+.tag {
+  background: #143f47;
+  color: #b6f7ef;
+  border-radius: 1rem;
+  padding: 0.25rem 0.75rem;
+}
+section,
+article,
+#signin {
+  border: 1px solid #334853;
+  border-radius: 0.8rem;
+  background: #172432;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+article {
+  background: #111c27;
+}
+form,
+.grid {
+  display: grid;
+  gap: 0.8rem;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+button,
+input,
+select {
+  font: inherit;
+  padding: 0.55rem 0.75rem;
+  min-height: 44px;
+  border-radius: 0.45rem;
+}
+input,
+select {
+  width: 100%;
+  min-width: 0;
+  background: #0b1420;
+  color: inherit;
+  border: 1px solid #657e8d;
+}
+button {
+  background: #9af0dd;
+  color: #0e2b28;
+  border: 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+:focus-visible {
+  outline: 3px solid #ffd78f;
+  outline-offset: 2px;
+}
+dd {
+  margin: 0 0 0.65rem;
+}
+[hidden] {
+  display: none !important;
+}
+label[hidden] {
+  display: none;
+}
+input[type="checkbox"] {
+  width: 22px;
+  min-height: 22px;
+  accent-color: #9af0dd;
+}
+
+.language-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.language-switch button {
+  color: #ebf2f8;
+  background: #0b1420;
+  border: 1px solid #657e8d;
+}
+.language-switch button[aria-pressed="true"] {
+  background: #9af0dd;
+  color: #0e2b28;
+}
+
+article a {
+  color: #9af0dd;
+  text-underline-offset: 0.2em;
+}

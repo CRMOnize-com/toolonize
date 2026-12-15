@@ -1716,6 +1716,33 @@ describe("ToolOnize app", () => {
       expect(toolbar).not.toMatch(/Notes|Broadcast|Add member|More/);
     });
 
+    it("keeps EN and AR visible across screens and persists the selected language", async () => {
+      handlers.set("settings_update", (a) => {
+        Object.assign(settings, a.settings as object);
+        core.events?.send({ type: "settings" });
+      });
+      const u = user();
+      render(<App />);
+      const en = screen.getByRole("button", { name: "EN" });
+      const ar = screen.getByRole("button", { name: "AR" });
+      expect(en).toHaveAttribute("aria-pressed", "true");
+      await screen.findByRole("button", { name: "Settings" });
+      for (const screenName of ["Launchers", "Activity", "Settings"]) {
+        await u.click(screen.getByRole("button", { name: screenName }));
+        expect(en).toBeVisible();
+        expect(ar).toBeVisible();
+      }
+      await u.click(ar);
+      expect(await screen.findByText("ذاكرة الجلسة")).toBeInTheDocument();
+      expect(ar).toHaveAttribute("aria-pressed", "true");
+      expect(settings.language).toBe("ar");
+      expect(document.documentElement.dir).toBe("rtl");
+      await u.click(en);
+      await waitFor(() => expect(en).toHaveAttribute("aria-pressed", "true"));
+      expect(settings.language).toBe("en");
+      expect(document.documentElement.dir).toBe("ltr");
+    });
+
     it("switching the language in Settings applies it at once", async () => {
       handlers.set("settings_update", (a) => {
         Object.assign(settings, a.settings as object);

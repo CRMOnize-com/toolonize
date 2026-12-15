@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "teams:build": "vite build teams --outDir .local/web",
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",

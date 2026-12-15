@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { DialogHost } from "./components/DialogHost";
 import { GlobalSearch } from "./components/GlobalSearch";
@@ -9,11 +9,20 @@ import { applyTheme } from "./lib/theme";
 import { installNoteFlush } from "./lib/notes";
 import { installAttention } from "./lib/attention";
 import { pruneControllers } from "./terminal/controller";
-import { dismissNotice, init, setState, useAppState } from "./state/store";
+import {
+  attempt,
+  dismissNotice,
+  getState,
+  init,
+  refreshSettings,
+  setState,
+  useAppState,
+} from "./state/store";
+import { api } from "./lib/ipc";
 import { Sidebar } from "./views/Sidebar";
 import { WorkspaceScreen } from "./views/WorkspaceScreen";
 import "@xterm/xterm/css/xterm.css";
-import { setLanguage, t, useLanguage } from "./i18n";
+import { setLanguage, t, useLanguage, type Language, type LanguagePref } from "./i18n";
 import { scheduleUpdateChecks } from "./lib/updates";
 
 // Secondary screens load on first use; the workspace view stays in the
@@ -96,16 +105,60 @@ function useTheme() {
 }
 
 function Shell() {
-  const languagePref = useAppState((s) => s.settings?.language ?? "system");
-  useLayoutEffect(() => setLanguage(languagePref), [languagePref]);
-  // Remount the tree when the language changes; terminals live in
-  // long-lived controllers and keep their content.
+  const [startupLanguage, setStartupLanguage] = useState<LanguagePref>("system");
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const settingsLanguage = useAppState((s) => s.settings?.language);
   const lang = useLanguage();
   const ready = useAppState((s) => s.ready);
   const fatal = useAppState((s) => s.fatal);
   const view = useAppState((s) => s.view);
   const sessions = useAppState((s) => s.sessions);
   const presentation = useAppState((s) => s.presentation);
+  const pref = fatal ? startupLanguage : (settingsLanguage ?? startupLanguage);
+  useLayoutEffect(() => setLanguage(pref), [pref]);
+  const chooseLanguage = async (choice: Language) => {
+    if (lang === choice || savingLanguage) return;
+    const current = getState().settings;
+    if (!current || fatal) {
+      setStartupLanguage(choice);
+      return;
+    }
+    setSavingLanguage(true);
+    try {
+      await attempt(async () => {
+        await api.updateSettings({ ...current, language: choice });
+        await refreshSettings();
+      }, t("Could not save settings"));
+    } finally {
+      setSavingLanguage(false);
+    }
+  };
+  const toolbar = (
+    <div className="app-utility-bar">
+      <div className="language-switch" role="group" aria-label={t("Language")} dir="ltr">
+        <button
+          type="button"
+          lang="en"
+          aria-label="EN"
+          aria-pressed={lang === "en"}
+          disabled={savingLanguage}
+          onClick={() => void chooseLanguage("en")}
+        >
+          EN
+        </button>
+        <button
+          type="button"
+          lang="ar"
+          aria-label="AR"
+          aria-pressed={lang === "ar"}
+          disabled={savingLanguage}
+          onClick={() => void chooseLanguage("ar")}
+        >
+          AR
+        </button>
+      </div>
+    </div>
+  );
   useTheme();
   useGlobalShortcuts();
   useEffect(() => {
@@ -118,31 +171,25 @@ function Shell() {
     if (ready) pruneControllers(new Set(Object.keys(sessions)));
   }, [ready, sessions]);
 
-  if (!ready) {
-    return (
-      <div className="splash" role="status" aria-live="polite">
-        <span className="brand-mark" aria-hidden="true">
-          ▣
-        </span>{" "}
-        {t("Starting ToolOnize…")}
+  const content = !ready ? (
+    <div className="splash" role="status" aria-live="polite">
+      <span className="brand-mark" aria-hidden="true">
+        ▣
+      </span>{" "}
+      {t("Starting ToolOnize…")}
+    </div>
+  ) : fatal ? (
+    <div className="splash">
+      <div className="alert alert-danger" role="alert">
+        <strong>{t("ToolOnize could not reach its core.")}</strong>
+        <p>{fatal}</p>
+        <p className="muted small">
+          {t("Reload the window to retry. Running terminals are not affected by a reload.")}
+        </p>
       </div>
-    );
-  }
-  if (fatal) {
-    return (
-      <div className="splash">
-        <div className="alert alert-danger" role="alert">
-          <strong>{t("ToolOnize could not reach its core.")}</strong>
-          <p>{fatal}</p>
-          <p className="muted small">
-            {t("Reload the window to retry. Running terminals are not affected by a reload.")}
-          </p>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div key={lang} className={presentation ? "app presenting" : "app"}>
+    </div>
+  ) : (
+    <div className={presentation ? "app presenting" : "app"}>
       {!presentation && <Sidebar />}
       {presentation && (
         <button
@@ -166,6 +213,12 @@ function Shell() {
       <GlobalSearch />
       <TerminalMenu />
       <DialogHost />
+    </div>
+  );
+  return (
+    <div className="app-frame">
+      {toolbar}
+      {content}
     </div>
   );
 }

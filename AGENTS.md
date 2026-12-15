@@ -15,7 +15,7 @@ These rules apply to anyone, human or AI agent, who changes this repository. [CO
 
 - **IPC commands** are registered in four places that tests keep in sync: `ALLOWED_COMMANDS` in `src-tauri/src/commands/mod.rs`, the command list in `src-tauri/build.rs`, `src-tauri/capabilities/default.json`, and `generate_handler!` in `src-tauri/src/lib.rs`.
 - **User-facing strings** use `t()` / `tk()` from `src/i18n`, with an Arabic entry in `src/i18n/ar.ts`.
-- **State files** are written through `persist::Store` (atomic, checksummed); never write state files directly.
+- **Desktop state files** are written through `persist::Store` (atomic, checksummed); never write those state files directly. The standalone loopback [Teams pilot](docs/adr/020-teams-handoff-pilot.md) owns a separate SQLite database for fictional team metadata only. It must use SQLite transactions (with foreign keys enabled) for all writes, never read or write desktop state, and never be enabled as a production service under this exception.
 
 ## Checks
 

@@ -4,23 +4,33 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ar } from "./ar";
 import { language, resolveLanguage, setLanguage, t } from "./index";
 
-/** Every literal key passed to t() in the app's own sources. */
+/** Translation keys from the desktop and standalone Teams source files. */
 function usedKeys(): Set<string> {
   const keys = new Set<string>();
+  const collect = (path: string) => {
+    const src = readFileSync(path, "utf8");
+    for (const m of src.matchAll(/(?<![\w.])tk?\(\s*"((?:[^"\\]|\\.)*)"/g)) {
+      keys.add(JSON.parse(`"${m[1]}"`) as string);
+    }
+  };
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) {
         if (!["test", "i18n"].includes(name)) walk(path);
       } else if (/\.tsx?$/.test(name) && !/\.test\./.test(name)) {
-        const src = readFileSync(path, "utf8");
-        for (const m of src.matchAll(/(?<![\w.])tk?\(\s*"((?:[^"\\]|\\.)*)"/g)) {
-          keys.add(JSON.parse(`"${m[1]}"`) as string);
-        }
+        collect(path);
       }
     }
   };
   walk(join(__dirname, ".."));
+  const teams = join(__dirname, "..", "..", "teams");
+  collect(join(teams, "board.js"));
+  for (const match of readFileSync(join(teams, "index.html"), "utf8").matchAll(
+    /data-label="([^"]+)"/g
+  )) {
+    keys.add(match[1]);
+  }
   return keys;
 }
 

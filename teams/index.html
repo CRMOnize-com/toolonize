@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ToolOnize Teams</title>
+  <link rel="stylesheet" href="/board.css" />
+  <script type="module" src="/board.js"></script>
+  <main>
+    <header>
+      <div>
+        <span class="tag" data-label="Pilot"></span>
+        <h1>ToolOnize Teams</h1>
+        <p data-label="Work and handoffs, without terminal monitoring."></p>
+      </div>
+      <div class="line">
+        <div id="language" class="language-switch" role="group" dir="ltr">
+          <button type="button" data-language="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-language="ar" lang="ar" aria-pressed="false">AR</button>
+        </div>
+        <button id="logout" data-label="Sign out of Teams" hidden></button>
+      </div>
+    </header>
+    <form id="signin">
+      <label
+        ><span data-label="Team access key"></span>
+        <input
+          name="key"
+          type="password"
+          autocomplete="off"
+          minlength="43"
+          maxlength="43"
+          required
+          dir="ltr"
+      /></label>
+      <button data-label="Sign in to Teams"></button>
+    </form>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <div id="board"></div>
+  </main>
+</html>
