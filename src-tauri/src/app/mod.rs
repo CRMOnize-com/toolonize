@@ -19,8 +19,9 @@ use crate::shells::{self, SyntheticSpec};
 use crate::sync::Locked;
 use crate::transfer::{self, ImportReport};
 use crate::workspace::{
-    validate_color, validate_dir, validate_layout, validate_name, validate_title, LayoutMode,
-    LayoutState, Member, MemberType, StartupPolicy, Workspace, MAX_MEMBERS, MAX_WORKSPACES,
+    validate_color, validate_dir, validate_layout, validate_name, validate_title, LaunchGroup,
+    LayoutMode, LayoutState, Member, MemberType, StartupPolicy, Workspace, MAX_MEMBERS,
+    MAX_WORKSPACES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,6 +36,7 @@ mod execution;
 mod memory;
 pub use memory::ResumeReport;
 mod import_export;
+mod launch_groups;
 mod launchers;
 mod misc;
 mod notes;
@@ -181,6 +183,7 @@ pub struct WorkspaceView {
     pub color: Option<String>,
     pub project_dir: Option<String>,
     pub members: Vec<MemberView>,
+    pub launch_groups: Vec<LaunchGroup>,
 }
 
 #[derive(Debug, Clone, Serialize)]

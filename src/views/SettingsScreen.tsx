@@ -1,4 +1,5 @@
 /** Settings: appearance, terminal, discovery, keyboard, data. */
+import { ScreenHeader } from "../components/ScreenHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, TERMINAL_SCHEMES, type Settings, type Snippet } from "../lib/ipc";
 import {
@@ -440,9 +441,10 @@ export function SettingsScreen() {
 
   return (
     <section className="settings" aria-label={t("Settings")}>
-      <header className="ws-header">
-        <h1 className="ws-title">{t("Settings")}</h1>
-      </header>
+      <ScreenHeader
+        title={t("Settings")}
+        description={t("Choose how ToolOnize looks, behaves, and restores your work.")}
+      />
       <div className="settings-grid">
         <fieldset className="card">
           <legend>{t("Appearance")}</legend>

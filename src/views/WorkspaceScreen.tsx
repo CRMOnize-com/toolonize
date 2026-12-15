@@ -16,6 +16,7 @@ import { duplicateWorkspace, saveAsTemplate } from "../lib/backup";
 import { ColorSwatches, TagDot } from "../lib/colors";
 import { flushAllNotes, loadNotes, restoreNotes } from "../lib/notes";
 import { StickyNote } from "../components/StickyNote";
+import { LaunchGroupsButton } from "../components/LaunchGroups";
 import { MenuButton } from "../components/MenuButton";
 import { addMemberDialog } from "../lib/addMember";
 import { confirmDialog, openDialog, promptDialog } from "../lib/dialogs";
@@ -222,6 +223,7 @@ function Header({ w }: { w: WorkspaceView }) {
           {t("+ Add member")}
         </button>
         <StartButton w={w} />
+        <LaunchGroupsButton workspace={w} />
         <MenuButton
           label={t("More workspace actions")}
           className="btn btn-sm"
@@ -411,11 +413,13 @@ export function WorkspaceScreen() {
     );
   }
   return (
-    <section className="workspace" aria-label={`Workspace ${w.name}`}>
+    <section className="workspace" aria-label={t("Workspace {name}", { name: w.name })}>
       <Header w={w} />
       {w.staged_import && <ImportBanner w={w} />}
       {pending && !w.staged_import && <StartupPrompt w={w} />}
-      <div className="workspace-body">
+      <div
+        className={projectNoteOpen ? "workspace-body workspace-body-with-notes" : "workspace-body"}
+      >
         <div className="workspace-main">
           {w.members.length === 0 ? <EmptyMembers w={w} /> : <WorkspaceLayout workspace={w} />}
         </div>

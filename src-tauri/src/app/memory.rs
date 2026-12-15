@@ -36,7 +36,7 @@ pub(super) struct MemoryRuntime {
     window_pending: Option<WindowState>,
 }
 
-/// What happened at startup, shown once by the UI.
+/// What happened at startup, retained in memory for the Activity screen.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ResumeReport {
     /// The previous run did not end normally (crash, power loss, killed).
@@ -46,6 +46,26 @@ pub struct ResumeReport {
     pub left_stopped: Vec<String>,
     /// "<name>: <reason>" for terminals the policy refused.
     pub failed: Vec<String>,
+    /// The bounded list of startup decisions, keyed by workspace and member.
+    pub terminals: Vec<ResumeTerminal>,
+    pub outside_review_limit: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResumeTerminal {
+    workspace_id: String,
+    member_id: String,
+    title: String,
+    outcome: ResumeOutcome,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ResumeOutcome {
+    Restored,
+    LeftStopped,
+    RestoreDisabled,
+    Failed { reason: String },
 }
 
 fn running_state(state: &ProcessState) -> bool {
@@ -268,32 +288,35 @@ impl Core {
             crashed: had_index && !index.clean_exit && !index.running.is_empty(),
             ..Default::default()
         };
-        if self.data.locked().settings.restore_terminals {
-            for t in index.running.iter().take(MAX_RESUME) {
-                if check_id(&t.workspace_id).is_err() || check_id(&t.member_id).is_err() {
-                    continue;
-                }
-                let found = {
-                    let data = self.data.locked();
-                    data.state
-                        .workspaces
-                        .iter()
-                        .find(|w| w.id == t.workspace_id && !w.staged_import)
-                        .and_then(|w| w.member(&t.member_id))
-                        .map(|m| (m.member_type, m.auto_restart, self.member_title(m, &data)))
-                };
-                let Some((kind, auto_restart, title)) = found else {
-                    continue;
-                };
-                // Shells and SSH sessions are safe to start again; a command
-                // can have side effects, so it waits for the user unless it
-                // is marked "restart automatically".
-                let eligible = matches!(kind, MemberType::Terminal | MemberType::RemoteCommand)
-                    || (kind == MemberType::LocalCommand && auto_restart);
-                if !eligible {
-                    report.left_stopped.push(title);
-                    continue;
-                }
+        let restore_enabled = self.data.locked().settings.restore_terminals;
+        report.outside_review_limit = index.running.len().saturating_sub(MAX_RESUME);
+        for t in index.running.iter().take(MAX_RESUME) {
+            if check_id(&t.workspace_id).is_err() || check_id(&t.member_id).is_err() {
+                continue;
+            }
+            let found = {
+                let data = self.data.locked();
+                data.state
+                    .workspaces
+                    .iter()
+                    .find(|w| w.id == t.workspace_id && !w.staged_import)
+                    .and_then(|w| w.member(&t.member_id))
+                    .map(|m| (m.member_type, m.auto_restart, self.member_title(m, &data)))
+            };
+            let Some((kind, auto_restart, title)) = found else {
+                continue;
+            };
+            // Shells and SSH sessions are safe to start again; a command
+            // can have side effects, so it waits for the user unless it
+            // is marked "restart automatically".
+            let eligible = matches!(kind, MemberType::Terminal | MemberType::RemoteCommand)
+                || (kind == MemberType::LocalCommand && auto_restart);
+            let outcome = if !restore_enabled {
+                ResumeOutcome::RestoreDisabled
+            } else if !eligible {
+                report.left_stopped.push(title.clone());
+                ResumeOutcome::LeftStopped
+            } else {
                 match self.start_session_with(
                     &t.workspace_id,
                     &t.member_id,
@@ -304,10 +327,20 @@ impl Core {
                     Ok(_) => {
                         report.restored += 1;
                         self.opened.locked().insert(t.workspace_id.clone());
+                        ResumeOutcome::Restored
                     }
-                    Err(error) => report.failed.push(format!("{title}: {error}")),
+                    Err(reason) => {
+                        report.failed.push(format!("{title}: {reason}"));
+                        ResumeOutcome::Failed { reason }
+                    }
                 }
-            }
+            };
+            report.terminals.push(ResumeTerminal {
+                workspace_id: t.workspace_id.clone(),
+                member_id: t.member_id.clone(),
+                title,
+                outcome,
+            });
         }
         if report.restored > 0 || !report.failed.is_empty() {
             let detail = format!(
@@ -444,5 +477,43 @@ pub(super) fn prepare_private_dir(dir: &std::path::Path) {
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+
+    #[test]
+    fn startup_review_serializes_scoped_identity_and_explains_failures() {
+        let report = ResumeReport {
+            outside_review_limit: 1,
+            terminals: vec![
+                ResumeTerminal {
+                    workspace_id: "ws-one".into(),
+                    member_id: "member-one".into(),
+                    title: "Fixture task".into(),
+                    outcome: ResumeOutcome::LeftStopped,
+                },
+                ResumeTerminal {
+                    workspace_id: "ws-two".into(),
+                    member_id: "member-one".into(),
+                    title: "Fixture task".into(),
+                    outcome: ResumeOutcome::Failed {
+                        reason: "Approval required".into(),
+                    },
+                },
+            ],
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&report).unwrap();
+        assert_eq!(value["outside_review_limit"], 1);
+        assert_eq!(
+            value["terminals"],
+            serde_json::json!([
+                {"workspace_id":"ws-one","member_id":"member-one","title":"Fixture task","outcome":{"kind":"left_stopped"}},
+                {"workspace_id":"ws-two","member_id":"member-one","title":"Fixture task","outcome":{"kind":"failed","reason":"Approval required"}}
+            ])
+        );
     }
 }

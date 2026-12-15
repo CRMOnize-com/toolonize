@@ -56,25 +56,55 @@ fn nearest_existing(path: &Path) -> Option<PathBuf> {
     None
 }
 
+// The inotify backend shuts down asynchronously. A restart can temporarily
+// hit the user's instance quota before the previous watcher releases its slot.
+// Retry only that startup error, then keep the existing manual-rescan fallback.
+#[cfg(target_os = "linux")]
+fn retry_inotify_init<T>(
+    mut init: impl FnMut() -> notify::Result<T>,
+    mut pause: impl FnMut(Duration),
+) -> notify::Result<T> {
+    for delay_ms in [25, 75, 150] {
+        match init() {
+            Err(error)
+                if matches!(
+                    error.kind,
+                    notify::ErrorKind::Io(ref io) if io.raw_os_error() == Some(libc::EMFILE)
+                ) =>
+            {
+                pause(Duration::from_millis(delay_ms));
+            }
+            result => return result,
+        }
+    }
+    init()
+}
+
 pub fn start(roots: Vec<PathBuf>, on_change: Arc<dyn Fn() + Send + Sync>) -> WatchHandle {
     let status = Arc::new(Mutex::new(WatchStatus::Off));
     let (tx, rx) = mpsc::channel::<bool>();
     let error_status = status.clone();
-    let watcher =
-        notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
-            Ok(event) => {
-                if is_change(&event.kind) {
-                    let _ = tx.send(true);
-                }
-            }
-            Err(error) => {
-                *error_status.locked() = WatchStatus::Degraded {
-                    reason: error.to_string(),
-                };
-                // Overflow and similar errors: a full rescan is the safe answer.
+    let on_event = move |res: notify::Result<notify::Event>| match res {
+        Ok(event) => {
+            if is_change(&event.kind) {
                 let _ = tx.send(true);
             }
-        });
+        }
+        Err(error) => {
+            *error_status.locked() = WatchStatus::Degraded {
+                reason: error.to_string(),
+            };
+            // Overflow and similar errors: a full rescan is the safe answer.
+            let _ = tx.send(true);
+        }
+    };
+    #[cfg(target_os = "linux")]
+    let watcher = retry_inotify_init(
+        || notify::recommended_watcher(on_event.clone()),
+        std::thread::sleep,
+    );
+    #[cfg(not(target_os = "linux"))]
+    let watcher = notify::recommended_watcher(on_event);
     let mut watcher = match watcher {
         Ok(w) => w,
         Err(error) => {
@@ -188,12 +218,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let counter = Arc::new(AtomicUsize::new(0));
         let c = counter.clone();
-        let _handle = start(
+        let handle = start(
             vec![dir.path().to_path_buf()],
             Arc::new(move || {
                 c.fetch_add(1, Ordering::SeqCst);
             }),
         );
+        assert_eq!(handle.status(), WatchStatus::Live { roots: 1 });
         for i in 0..50 {
             std::fs::write(dir.path().join(format!("{i}.desktop")), "x").unwrap();
         }
@@ -208,12 +239,13 @@ mod tests {
         let missing = dir.path().join("applications");
         let counter = Arc::new(AtomicUsize::new(0));
         let c = counter.clone();
-        let _handle = start(
+        let handle = start(
             vec![missing.clone()],
             Arc::new(move || {
                 c.fetch_add(1, Ordering::SeqCst);
             }),
         );
+        assert_eq!(handle.status(), WatchStatus::Live { roots: 0 });
         std::fs::create_dir(&missing).unwrap();
         assert!(wait_for(&counter, 1), "root creation noticed");
     }
@@ -225,12 +257,13 @@ mod tests {
         std::fs::write(&file, "[Desktop Entry]\nName=Read\n").unwrap();
         let counter = Arc::new(AtomicUsize::new(0));
         let c = counter.clone();
-        let _handle = start(
+        let handle = start(
             vec![dir.path().to_path_buf()],
             Arc::new(move || {
                 c.fetch_add(1, Ordering::SeqCst);
             }),
         );
+        assert_eq!(handle.status(), WatchStatus::Live { roots: 1 });
         // What a scan does: list the folder and read every entry, repeatedly.
         for _ in 0..5 {
             for entry in std::fs::read_dir(dir.path()).unwrap() {
@@ -242,6 +275,45 @@ mod tests {
         // A real change still triggers exactly one debounced rescan.
         std::fs::write(&file, "[Desktop Entry]\nName=Changed\n").unwrap();
         assert!(wait_for(&counter, 1));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inotify_retries_a_transient_instance_limit() {
+        let mut calls = 0;
+        let mut pauses = Vec::new();
+        let result = retry_inotify_init(
+            || {
+                calls += 1;
+                if calls < 3 {
+                    Err(notify::Error::io(std::io::Error::from_raw_os_error(
+                        libc::EMFILE,
+                    )))
+                } else {
+                    Ok(42)
+                }
+            },
+            |delay| pauses.push(delay.as_millis()),
+        );
+        assert_eq!(result.unwrap(), 42);
+        assert_eq!(pauses, [25, 75]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inotify_stops_retrying_and_does_not_retry_other_errors() {
+        for (errno, expected_attempts) in [(libc::EMFILE, 4), (libc::EACCES, 1)] {
+            let mut calls = 0;
+            let result = retry_inotify_init(
+                || {
+                    calls += 1;
+                    Err::<(), _>(notify::Error::io(std::io::Error::from_raw_os_error(errno)))
+                },
+                |_| {},
+            );
+            assert!(result.is_err());
+            assert_eq!(calls, expected_attempts);
+        }
     }
 
     #[test]

@@ -104,6 +104,7 @@ pub fn copy_with_new_ids(w: &Workspace, name: String) -> (Workspace, HashMap<Str
     copy.created_at = now_ms();
     copy.updated_at = copy.created_at;
     copy.staged_import = false;
+    copy.launch_groups.clear();
     let ids: HashMap<String, String> = w
         .members
         .iter()

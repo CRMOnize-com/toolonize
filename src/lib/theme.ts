@@ -35,10 +35,10 @@ export function applyTheme(settings: Settings | null): ResolvedTheme {
 }
 
 const dark: ITheme = {
-  background: "#0f1115",
-  foreground: "#e6e8ee",
-  cursor: "#7aa2f7",
-  cursorAccent: "#0f1115",
+  background: "#0f172a",
+  foreground: "#f1f5f9",
+  cursor: "#92b7ff",
+  cursorAccent: "#0f172a",
   selectionBackground: "#2c3a5c",
   black: "#1b1e26",
   red: "#f7768e",
@@ -60,15 +60,15 @@ const dark: ITheme = {
 
 const light: ITheme = {
   background: "#ffffff",
-  foreground: "#1f2330",
-  cursor: "#2f5bff",
+  foreground: "#0f172a",
+  cursor: "#2563eb",
   cursorAccent: "#ffffff",
   selectionBackground: "#c9d7ff",
   black: "#1f2330",
   red: "#c4223b",
   green: "#2e7d32",
   yellow: "#8a6100",
-  blue: "#2f5bff",
+  blue: "#2563eb",
   magenta: "#8e3bc4",
   cyan: "#00739c",
   white: "#d5d8e0",

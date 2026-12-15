@@ -282,6 +282,14 @@ export function resumeMessages(r: ResumeReport | null): [Notice["level"], string
   if (!r) return [];
   const out: [Notice["level"], string][] = [];
   const n = r.restored;
+  if (r.terminals?.length || r.outside_review_limit) {
+    return [
+      [
+        r.crashed || r.failed.length ? "warning" : "info",
+        t("Terminals started again: {n}. See Activity → Last session for details.", { n }),
+      ],
+    ];
+  }
   if (n > 0) {
     if (r.crashed) {
       out.push([

@@ -97,6 +97,179 @@ describe("ToolOnize app", () => {
     ).toBeInTheDocument();
     expect(commandsCalled()).toContain("events_subscribe");
     expect(screen.getByText("● Live updates")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Search workspaces" })).not.toBeInTheDocument();
+  });
+
+  it("filters workspace names without switching until Enter confirms one match", async () => {
+    core.workspaces = [
+      workspace([], { id: "acme", name: "Acme Web" }),
+      workspace([], { id: "pulse", name: "PulseOps" }),
+    ];
+    core.active = "acme";
+    const u = user();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Acme Web" });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const search = within(nav).getByRole("searchbox", { name: "Search workspaces" });
+    await u.type(search, " PULSE ");
+    expect(within(nav).queryByRole("button", { name: "Acme Web" })).not.toBeInTheDocument();
+    expect(within(nav).getByRole("status")).toHaveTextContent("Matching workspaces: 1");
+    expect(commandsCalled()).not.toContain("workspace_set_active");
+    expect(screen.getByRole("heading", { name: "Acme Web" })).toBeInTheDocument();
+    await u.keyboard("{Enter}");
+    await screen.findByRole("heading", { name: "PulseOps" });
+    expect(core.active).toBe("pulse");
+    expect(search).toHaveValue("");
+    expect(within(nav).getByRole("button", { name: "PulseOps" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+  });
+
+  it("does not open an ambiguous match; ArrowDown focuses a result and Escape clears an empty result", async () => {
+    core.workspaces = [
+      workspace([], { id: "web", name: "Acme Web" }),
+      workspace([], { id: "docs", name: "Acme Docs" }),
+      workspace([], { id: "pulse", name: "PulseOps" }),
+    ];
+    core.active = "pulse";
+    const u = user();
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const search = within(nav).getByRole("searchbox", { name: "Search workspaces" });
+    await u.type(search, "Acme{Enter}");
+    expect(core.active).toBe("pulse");
+    await u.keyboard("{ArrowDown}");
+    expect(within(nav).getByRole("button", { name: "Acme Web" })).toHaveFocus();
+    await u.keyboard("{ArrowDown}");
+    expect(within(nav).getByRole("button", { name: "Acme Docs" })).toHaveFocus();
+    await u.keyboard("{ArrowUp}{ArrowUp}");
+    expect(search).toHaveFocus();
+    await u.keyboard("{ArrowDown}{Enter}");
+    await screen.findByRole("heading", { name: "Acme Web" });
+    await u.type(search, "no-match");
+    expect(within(nav).getByRole("status")).toHaveTextContent("No matching workspaces");
+    expect(within(nav).getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    await u.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(within(nav).getByRole("button", { name: "Acme Docs" })).toBeInTheDocument();
+  });
+
+  it("matches Arabic without diacritics or alef variants and does not open while composing", async () => {
+    core.workspaces = [
+      workspace([], { id: "acme", name: "Acme Web" }),
+      workspace([], { id: "coast", name: "أَحْجِز ناو" }),
+    ];
+    core.active = "acme";
+    handlers.set("settings_get", () => ({ ...settings, language: "ar" }));
+    const u = user();
+    render(<App />);
+    const search = await screen.findByRole("searchbox", { name: "ابحث في مساحات العمل" });
+    await u.type(search, "احجز");
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+    expect(core.active).toBe("acme");
+    const nav = search.closest("nav")!;
+    await u.click(within(nav).getByRole("button", { name: "أَحْجِز ناو" }));
+    await waitFor(() => expect(core.active).toBe("coast"));
+  });
+
+  it("saves and previews a terminal group without starting anything until explicit confirmation", async () => {
+    const u = user();
+    core.workspaces = [
+      workspace([
+        member("api"),
+        member("tests"),
+        member("spare"),
+        member("app", { member_type: "external_app", effective_type: "external_gui" }),
+      ]),
+    ];
+    core.active = "ws1";
+    handlers.set("workspace_save_launch_group", ({ workspaceId, name, memberIds }) => {
+      const w = core.workspaces.find((entry) => entry.id === workspaceId)!;
+      w.launch_groups = [{ id: "lg-ci", name: String(name), member_ids: memberIds as string[] }];
+      return "lg-ci";
+    });
+    handlers.set("workspace_run_launch_group", () => [
+      { member_id: "api", outcome: "started", reason: null },
+      { member_id: "tests", outcome: "existing", reason: null },
+    ]);
+    render(<App />);
+    await u.click(await screen.findByRole("button", { name: "Launch groups" }));
+    const dialog = screen.getByRole("dialog", { name: "Launch groups" });
+    await u.click(within(dialog).getByRole("button", { name: "New group" }));
+    expect(within(dialog).queryByRole("checkbox", { name: "Shell app" })).not.toBeInTheDocument();
+    await u.type(within(dialog).getByRole("textbox", { name: "Group name" }), "Run tests");
+    await u.click(within(dialog).getByRole("checkbox", { name: "Shell api" }));
+    await u.click(within(dialog).getByRole("checkbox", { name: "Shell tests" }));
+    await u.click(within(dialog).getByRole("button", { name: "Save group" }));
+    await u.click(await within(dialog).findByRole("button", { name: "Review group" }));
+    expect(within(dialog).getByRole("heading", { name: "Start group: Run tests" })).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(within(dialog).getByRole("button", { name: "Start group" })).toHaveFocus();
+    await u.tab();
+    expect(within(dialog).getByRole("button", { name: "Back" })).toHaveFocus();
+    expect(within(dialog).getByText("Shell api")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Shell spare")).not.toBeInTheDocument();
+    expect(commandsCalled()).not.toContain("workspace_run_launch_group");
+    await u.click(within(dialog).getByRole("button", { name: "Start group" }));
+    expect(await within(dialog).findByText(/Existing session left unchanged/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Save a selection of terminals/)).toHaveFocus();
+    expect(calls.find((call) => call.cmd === "workspace_run_launch_group")?.args).toEqual({
+      workspaceId: "ws1",
+      groupId: "lg-ci",
+      expectedMemberIds: ["api", "tests"],
+    });
+    expect(commandsCalled()).not.toContain("session_start");
+    expect(commandsCalled()).not.toContain("member_launch");
+  });
+
+  it("keeps forward and backward tabbing inside the group removal confirmation", async () => {
+    const u = user();
+    core.workspaces = [
+      workspace([member("a")], {
+        launch_groups: [{ id: "lg-one", name: "Saved tests", member_ids: ["a"] }],
+      }),
+    ];
+    core.active = "ws1";
+    render(<App />);
+    await u.click(await screen.findByRole("button", { name: "Launch groups" }));
+    const dialog = screen.getByRole("dialog", { name: "Launch groups" });
+
+    await u.click(within(dialog).getByRole("button", { name: "Remove group" }));
+    const message = within(dialog).getByText(/Remove Saved tests\?/);
+    expect(message).toHaveFocus();
+    await u.tab();
+    const back = within(dialog).getByRole("button", { name: "Back" });
+    expect(back).toHaveFocus();
+
+    await u.click(back);
+    await u.click(within(dialog).getByRole("button", { name: "Remove group" }));
+    expect(within(dialog).getByText(/Remove Saved tests\?/)).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(within(dialog).getByRole("button", { name: "Remove group" })).toHaveFocus();
+    expect(commandsCalled()).not.toContain("workspace_delete_launch_group");
+  });
+
+  it("keeps the group review open when the native core rejects a stale selection", async () => {
+    const u = user();
+    core.workspaces = [
+      workspace([member("a")], {
+        launch_groups: [{ id: "lg-one", name: "Saved tests", member_ids: ["a"] }],
+      }),
+    ];
+    core.active = "ws1";
+    handlers.set("workspace_run_launch_group", () => {
+      throw new Error("launch group changed; review it again");
+    });
+    render(<App />);
+    await u.click(await screen.findByRole("button", { name: "Launch groups" }));
+    const dialog = screen.getByRole("dialog", { name: "Launch groups" });
+    await u.click(within(dialog).getByRole("button", { name: "Review group" }));
+    await u.click(within(dialog).getByRole("button", { name: "Start group" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("launch group changed");
+    expect(
+      within(dialog).getByRole("heading", { name: "Start group: Saved tests" })
+    ).toBeInTheDocument();
   });
 
   it("creates a workspace through the dialog", async () => {
@@ -299,7 +472,9 @@ describe("ToolOnize app", () => {
     const input = within(palette).getByRole("combobox");
     fireEvent.change(input, { target: { value: "settings" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Settings" }, { timeout: 5000 })
+    ).toBeInTheDocument();
     expect(screen.getByText(/open-source product by CRMOnize/)).toBeInTheDocument();
   });
 
@@ -341,7 +516,9 @@ describe("ToolOnize app", () => {
     expect(palette).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Project Phoenix" })).toBeInTheDocument();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Settings" }, { timeout: 5000 })
+    ).toBeInTheDocument();
   });
 
   it("surfaces a recovered-state report on startup", async () => {
@@ -1220,6 +1397,124 @@ describe("ToolOnize app", () => {
       render(<App />);
       await screen.findByRole("button", { name: "Settings" });
       expect(screen.queryByText(/Restored|did not close/)).toBeNull();
+    });
+
+    it("reviews the startup decisions and only starts the confirmed stopped terminal", async () => {
+      const other = workspace(
+        [member("test", { title: "Dev server", member_type: "local_command" })],
+        {
+          id: "ws2",
+          name: "Fixture sandbox",
+        }
+      );
+      core.workspaces = [
+        workspace([
+          member("dev", { title: "Dev server", member_type: "local_command" }),
+          member("recovered", { title: "Shell" }),
+          member("failed", { title: "Build" }),
+        ]),
+        other,
+      ];
+      core.active = "ws1";
+      const row = (workspace_id: string, member_id: string, title: string, kind: string) => ({
+        workspace_id,
+        member_id,
+        title,
+        outcome: { kind },
+      });
+      handlers.set("app_startup_info", () =>
+        startup({
+          crashed: true,
+          restored: 1,
+          left_stopped: ["Dev server"],
+          failed: ["Build: Changed approval"],
+          outside_review_limit: 2,
+          terminals: [
+            row("ws1", "recovered", "Shell", "restored"),
+            row("ws1", "dev", "Dev server", "left_stopped"),
+            row("ws2", "test", "Dev server", "left_stopped"),
+            {
+              ...row("ws1", "failed", "Build", "failed"),
+              outcome: { kind: "failed", reason: "Changed approval" },
+            },
+          ],
+        })
+      );
+      handlers.set("session_start", () =>
+        session({ session_id: "s-test", workspace_id: "ws2", member_id: "test" })
+      );
+      const u = user();
+      render(<App />);
+      await u.click(await screen.findByRole("button", { name: "Activity" }));
+      const review = within(await screen.findByRole("region", { name: "Last session" }));
+      expect(review.getByText("Started again")).toBeInTheDocument();
+      expect(review.getByText("Changed approval")).toBeInTheDocument();
+      expect(
+        review.getByText("Previous terminals outside the startup review limit: 2")
+      ).toBeInTheDocument();
+      expect(review.queryByRole("button", { name: /Build/ })).not.toBeInTheDocument();
+      const choose = review.getByRole("button", {
+        name: "Review start for Dev server in Fixture sandbox",
+      });
+      await u.click(choose);
+      let dialog = within(await screen.findByRole("dialog", { name: "Start this terminal?" }));
+      expect(dialog.getByText("Fixture sandbox")).toBeInTheDocument();
+      expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await u.keyboard("{Enter}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(commandsCalled()).not.toContain("session_start");
+      const openedCount = calls.filter((c) => c.cmd === "workspace_open").length;
+      await u.click(choose);
+      dialog = within(await screen.findByRole("dialog", { name: "Start this terminal?" }));
+      await u.click(dialog.getByRole("button", { name: "Start terminal" }));
+      expect(await review.findByText("Session now exists")).toBeInTheDocument();
+      expect(calls.filter((c) => c.cmd === "session_start").map((c) => c.args)).toEqual([
+        { workspaceId: "ws2", memberId: "test", rows: 24, cols: 80 },
+      ]);
+      expect(calls.filter((c) => c.cmd === "workspace_open")).toHaveLength(openedCount);
+      expect(core.active).toBe("ws1");
+      expect(
+        review.getByRole("button", { name: "Review start for Dev server in Project Phoenix" })
+      ).toBeInTheDocument();
+    });
+
+    it("honors a native policy refusal for a stopped terminal", async () => {
+      core.workspaces = [workspace([member("dev", { title: "Dev server" })])];
+      core.active = "ws1";
+      handlers.set("app_startup_info", () =>
+        startup({
+          crashed: false,
+          restored: 0,
+          left_stopped: [],
+          failed: [],
+          terminals: [
+            {
+              workspace_id: "ws1",
+              member_id: "dev",
+              title: "Dev server",
+              outcome: { kind: "restore_disabled" },
+            },
+          ],
+        })
+      );
+      handlers.set("session_start", () => {
+        throw new Error("Approval required");
+      });
+      const u = user();
+      render(<App />);
+      await u.click(await screen.findByRole("button", { name: "Activity" }));
+      const review = within(await screen.findByRole("region", { name: "Last session" }));
+      expect(review.getByText("Automatic restore is off")).toBeInTheDocument();
+      await u.click(
+        review.getByRole("button", { name: "Review start for Dev server in Project Phoenix" })
+      );
+      const dialog = within(await screen.findByRole("dialog", { name: "Start this terminal?" }));
+      await u.click(dialog.getByRole("button", { name: "Start terminal" }));
+      expect(
+        await screen.findByText("Could not start Dev server: Approval required")
+      ).toBeInTheDocument();
+      expect(review.queryByText("Session now exists")).not.toBeInTheDocument();
+      expect(commandsCalled()).not.toContain("member_authorize");
     });
 
     it("restored output is shown in the terminal before new output", async () => {

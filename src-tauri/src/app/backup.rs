@@ -31,6 +31,7 @@ impl Core {
         // Environment values can be secrets (tokens): only names travel.
         let strip = |w: &Workspace| {
             let mut w = w.clone();
+            w.launch_groups.clear();
             for m in &mut w.members {
                 m.authorized_fingerprint = None;
                 m.authorized_at = None;

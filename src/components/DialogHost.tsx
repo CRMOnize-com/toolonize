@@ -35,13 +35,31 @@ function Modal({ request }: { request: DialogRequest }) {
           }
           if (e.key === "Tab" && ref.current) {
             const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-            if (items.length === 0) return;
+            if (items.length === 0) {
+              e.preventDefault();
+              return;
+            }
             const first = items[0];
             const last = items[items.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
+            const active = document.activeElement;
+            if (!(active instanceof HTMLElement) || !items.includes(active)) {
+              // A dialog step can announce itself by focusing a heading or
+              // paragraph with tabindex=-1. It is not a tab stop, but keyboard
+              // navigation still needs to start here and wrap within the modal.
+              const ordered = e.shiftKey ? items.slice().reverse() : items;
+              const direction = e.shiftKey
+                ? Node.DOCUMENT_POSITION_PRECEDING
+                : Node.DOCUMENT_POSITION_FOLLOWING;
+              const next =
+                active && ref.current.contains(active)
+                  ? ordered.find((item) => active.compareDocumentPosition(item) & direction)
+                  : undefined;
+              e.preventDefault();
+              (next ?? ordered[0]).focus();
+            } else if (e.shiftKey && active === first) {
               e.preventDefault();
               last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
+            } else if (!e.shiftKey && active === last) {
               e.preventDefault();
               first.focus();
             }

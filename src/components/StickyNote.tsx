@@ -2,11 +2,12 @@
 import { useEffect, useRef } from "react";
 import { editNote, flushNote, noteKey } from "../lib/notes";
 import { useAppState } from "../state/store";
+import { t, tk } from "../i18n";
 
 const STATUS_TEXT = {
-  saved: "Saved",
-  saving: "Saving…",
-  error: "Not saved yet — retrying",
+  saved: tk("Saved"),
+  saving: tk("Saving…"),
+  error: tk("Not saved yet — retrying"),
 } as const;
 
 export function StickyNote({
@@ -41,7 +42,7 @@ export function StickyNote({
     onClose();
   };
 
-  const label = memberId === null ? "Project note" : `Note for ${title}`;
+  const label = memberId === null ? t("Project note") : t("Note for {title}", { title });
   return (
     <section
       className={`sticky-note ${className ?? ""}`}
@@ -55,9 +56,14 @@ export function StickyNote({
           role="status"
           aria-live="polite"
         >
-          {STATUS_TEXT[status]}
+          {t(STATUS_TEXT[status])}
         </span>
-        <button type="button" className="icon-btn" aria-label={`Close ${label}`} onClick={close}>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t("Close {label}", { label })}
+          onClick={close}
+        >
           ✕
         </button>
       </header>
@@ -67,8 +73,8 @@ export function StickyNote({
         aria-label={label}
         placeholder={
           memberId === null
-            ? "Notes for the whole project — saved automatically."
-            : "Notes for this terminal — saved automatically."
+            ? t("Notes for the whole project — saved automatically.")
+            : t("Notes for this terminal — saved automatically.")
         }
         value={text}
         disabled={!loaded}

@@ -2,7 +2,9 @@
 //! execution entry points; it names a member, never a command.
 
 use super::{blocking, CoreState};
-use crate::app::{MemberPatch, OpenChoice, OpenResult, TemplateSummary, WorkspaceView};
+use crate::app::{
+    MemberOutcome, MemberPatch, OpenChoice, OpenResult, TemplateSummary, WorkspaceView,
+};
 use crate::backup::RestoreReport;
 use crate::transfer::ImportReport;
 use crate::workspace::{LayoutMode, StartupPolicy};
@@ -98,6 +100,45 @@ pub async fn workspace_open(
     choice: Option<OpenChoice>,
 ) -> Result<OpenResult, String> {
     blocking(&core, move |c| c.open_workspace(&workspace_id, choice)).await
+}
+
+#[tauri::command]
+pub async fn workspace_save_launch_group(
+    core: CoreState<'_>,
+    workspace_id: String,
+    group_id: Option<String>,
+    name: String,
+    member_ids: Vec<String>,
+) -> Result<String, String> {
+    blocking(&core, move |c| {
+        c.save_launch_group(&workspace_id, group_id.as_deref(), &name, member_ids)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_delete_launch_group(
+    core: CoreState<'_>,
+    workspace_id: String,
+    group_id: String,
+) -> Result<(), String> {
+    blocking(&core, move |c| {
+        c.delete_launch_group(&workspace_id, &group_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_run_launch_group(
+    core: CoreState<'_>,
+    workspace_id: String,
+    group_id: String,
+    expected_member_ids: Vec<String>,
+) -> Result<Vec<MemberOutcome>, String> {
+    blocking(&core, move |c| {
+        c.run_launch_group(&workspace_id, &group_id, &expected_member_ids)
+    })
+    .await
 }
 
 #[tauri::command]

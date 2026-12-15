@@ -286,6 +286,14 @@ pub struct LayoutState {
     pub focused_member: Option<String>,
 }
 
+/// A local grouping of existing terminal members, never a new command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaunchGroup {
+    pub id: String,
+    pub name: String,
+    pub member_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {
     pub id: String,
@@ -309,6 +317,9 @@ pub struct Workspace {
     /// says otherwise (machine-specific, never exported).
     #[serde(default)]
     pub project_dir: Option<String>,
+    /// Local only: not carried by imports, exports, copies or templates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub launch_groups: Vec<LaunchGroup>,
 }
 
 impl Workspace {
@@ -326,6 +337,7 @@ impl Workspace {
             staged_import: false,
             color: None,
             project_dir: None,
+            launch_groups: Vec::new(),
         }
     }
 

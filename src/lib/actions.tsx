@@ -61,7 +61,11 @@ export async function setMode(
   await attempt(() => api.saveLayout(w.id, mode, json, focus), "Could not change layout");
 }
 
-export async function startMember(w: WorkspaceView, m: MemberView): Promise<void> {
+export async function startMember(
+  w: WorkspaceView,
+  m: MemberView,
+  { focus = true }: { focus?: boolean } = {}
+): Promise<void> {
   const existing = sessionFor(getState(), w.id, m.id);
   if (existing) return;
   const info = await attempt(
@@ -69,7 +73,10 @@ export async function startMember(w: WorkspaceView, m: MemberView): Promise<void
     `Could not start ${memberTitle(m)}`
   );
   if (info) {
-    setState((s) => ({ sessions: { ...s.sessions, [info.session_id]: info }, focused: m.id }));
+    setState((s) => ({
+      sessions: { ...s.sessions, [info.session_id]: info },
+      ...(focus ? { focused: m.id } : {}),
+    }));
   }
 }
 
