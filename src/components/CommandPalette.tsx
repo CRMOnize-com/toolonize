@@ -1,5 +1,5 @@
 /** Local command palette: actions, workspaces, members. ARIA combobox. */
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ACTION_LABELS, ACTIONS, effectiveKeymap } from "../lib/keymap";
 import { paletteItems, runAction, type PaletteItem } from "../lib/commands";
 import { setState, useAppState } from "../state/store";
@@ -15,6 +15,24 @@ function PaletteBody() {
   const settings = useAppState((s) => s.settings);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const previous = document.activeElement;
+    const input = inputRef.current;
+    input?.focus();
+    return () => {
+      // Do not steal focus from an action that already moved it elsewhere.
+      if (
+        document.activeElement === input &&
+        previous instanceof HTMLElement &&
+        previous !== document.body &&
+        previous.isConnected
+      ) {
+        previous.focus();
+      }
+    };
+  }, []);
   const keymap = useMemo(() => effectiveKeymap(settings?.keymap), [settings]);
   const all: PaletteItem[] = useMemo(
     () => [
@@ -45,8 +63,9 @@ function PaletteBody() {
       <div className="palette" role="dialog" aria-modal="true" aria-label={t("Command palette")}>
         <input
           className="input palette-input"
-          autoFocus
+          ref={inputRef}
           role="combobox"
+          aria-label={t("Type a command")}
           aria-expanded="true"
           aria-controls="palette-list"
           aria-activedescendant={items[active] ? `palette-${active}` : undefined}
@@ -57,22 +76,33 @@ function PaletteBody() {
             setIndex(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Tab") {
+              // The input is the only tab stop in this modal combobox.
+              e.preventDefault();
+            } else if (e.key === "Escape") {
               e.preventDefault();
               close();
-            } else if (e.key === "ArrowDown") {
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              setIndex((i) => Math.min(i + 1, items.length - 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setIndex((i) => Math.max(i - 1, 0));
+              if (items.length === 0) return;
+              const step = e.key === "ArrowDown" ? 1 : -1;
+              const next = Math.max(0, Math.min(active + step, items.length - 1));
+              setIndex(next);
+              listRef.current?.children[next]?.scrollIntoView?.({ block: "nearest" });
             } else if (e.key === "Enter") {
               e.preventDefault();
               choose(items[active]);
             }
           }}
         />
-        <ul id="palette-list" className="palette-list" role="listbox">
+        <ul
+          ref={listRef}
+          id="palette-list"
+          className="palette-list"
+          role="listbox"
+          aria-label={t("Command palette")}
+        >
           {items.map((item, i) => (
             <li
               key={item.id}
@@ -90,8 +120,12 @@ function PaletteBody() {
               {item.hint && <kbd>{item.hint}</kbd>}
             </li>
           ))}
-          {items.length === 0 && <li className="palette-item muted">{t("No matching command")}</li>}
         </ul>
+        {items.length === 0 && (
+          <div className="palette-item muted" role="status">
+            {t("No matching command")}
+          </div>
+        )}
       </div>
     </div>
   );
