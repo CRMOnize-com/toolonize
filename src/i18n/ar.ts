@@ -1,6 +1,33 @@
 /** Arabic translations; the English text is the key (see ./index.ts). */
 export const ar: Record<string, string> = {
   // Teams pilot
+  "Open exact commit on GitHub": "افتح نفس الـcommit على GitHub",
+  "Reported inaccessible commit": "بلّغ إنه مش قادر يفتح الـcommit",
+  "Enter an HTTPS link without credentials, a query, or a fragment.":
+    "اكتب رابط HTTPS من غير بيانات دخول أو إضافات بعد الرابط.",
+  "Set a repository link for this project before handing off.":
+    "اربط الريبو بالمشروع الأول علشان تقدر تسلّم.",
+  "Confirm that you pushed this commit.": "أكد إنك رفعت الـcommit ده.",
+  "Confirm you opened the exact commit before accepting.":
+    "أكد إنك فتحت نفس الـcommit قبل الاستلام.",
+  "Recipient confirmed access to this commit": "المستلم أكد إنه فتح الـcommit ده",
+  "Recipient reported they could not open this commit":
+    "المستلم بلّغ إنه مش قادر يفتح الـcommit ده",
+  "Recipient has not confirmed access": "المستلم لسه ما أكدش الوصول",
+  "Code repository": "ريبو الكود",
+  "Open repository": "افتح الريبو",
+  "No repository linked": "مفيش ريبو مربوط بالمشروع",
+  "Commit access": "الوصول للـcommit",
+  "Push reported by sender; not checked by ToolOnize.":
+    "المرسل قال إنه رفع الـcommit. ToolOnize ما اتحققش منه.",
+  "Test evidence (user-provided)": "دليل الاختبار (أضافه المستخدم)",
+  "Open test evidence": "افتح دليل الاختبار",
+  "I opened this exact commit using my own access.": "فتحت نفس الـcommit بصلاحيتي أنا.",
+  "I cannot open this commit": "مش قادر أفتح الـcommit",
+  "Access problem recorded. The handoff is still pending.":
+    "سجلنا مشكلة الوصول. التسليم لسه مستني.",
+  "Test evidence link (optional)": "رابط دليل الاختبار (اختياري)",
+  "I pushed this exact commit to the project repository.": "رفعت نفس الـcommit على ريبو المشروع.",
   "Accept handoff": "استلم الشغل",
   "Accepted handoff": "استلم",
   "Add task": "أضف مهمة",
@@ -24,8 +51,6 @@ export const ar: Record<string, string> = {
   "Handoff accepted.": "استلمت الشغل.",
   "Handoff sent. Waiting for acceptance.": "التسليم اتبعت، مستني الاستلام.",
   "Handoff withdrawn.": "التسليم اتلغى.",
-  "I checked that the commit is pushed and the recipient can access it.":
-    "اتأكدت إن الـ commit مرفوع والزميل يقدر يفتحه",
   "Latest commit": "آخر commit",
   "Latest pushed commit": "آخر commit مرفوع",
   "New task": "مهمة جديدة",

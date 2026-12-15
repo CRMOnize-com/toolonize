@@ -129,3 +129,8 @@ input[type="checkbox"] {
   background: #9af0dd;
   color: #0e2b28;
 }
+
+article a {
+  color: #9af0dd;
+  text-underline-offset: 0.2em;
+}

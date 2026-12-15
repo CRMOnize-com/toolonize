@@ -12,6 +12,8 @@ const task = {
   revision: "a".repeat(40),
   next_step: "Open pull request",
   result: "not_run",
+  access_state: "unconfirmed",
+  test_url: "https://ci.example.com/runs/1",
 };
 const data = {
   person: 1,
@@ -20,6 +22,7 @@ const data = {
       id: 1,
       name: "Demo project",
       role: "manager",
+      repository_url: "https://github.com/example/project.git",
       people: [
         { id: 1, name: "Dev A" },
         { id: 2, name: "Dev B" },
@@ -105,7 +108,7 @@ describe("Teams pilot board", () => {
   it("can offer a handoff in the translated board", async () => {
     const target = screen.getByLabelText("Hand off to a colleague (optional)");
     fireEvent.change(target, { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /I checked/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /I pushed/ }));
     const updated = structuredClone(data);
     Object.assign(updated.projects[0].tasks[0], {
       state: "pending",
@@ -118,6 +121,42 @@ describe("Teams pilot board", () => {
     expect(JSON.parse(fetch.mock.lastCall[1].body)).toMatchObject({
       action: "offer",
       recipient: 2,
+      published: true,
+      test_url: "https://ci.example.com/runs/1",
+    });
+  });
+  it("requires recipient confirmation and displays only explicitly supplied links", async () => {
+    const pending = structuredClone(data);
+    pending.person = 2;
+    Object.assign(pending.projects[0].tasks[0], { state: "pending", assignee: 2, version: 2 });
+    fetch.mockResolvedValueOnce(reply(pending));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh board" }));
+    await screen.findByText("Waiting for acceptance: Dev B");
+    expect(screen.getByRole("link", { name: "Open repository" })).toHaveAttribute(
+      "href",
+      "https://github.com/example/project.git"
+    );
+    expect(screen.getByRole("link", { name: "Open test evidence" })).toHaveAttribute(
+      "href",
+      "https://ci.example.com/runs/1"
+    );
+    expect(screen.getByRole("link", { name: "Open exact commit on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/example/project/commit/" + "a".repeat(40)
+    );
+    expect(screen.getByText("Recipient has not confirmed access")).toBeVisible();
+    const check = screen.getByRole("checkbox", { name: /I opened this exact commit/ });
+    fireEvent.submit(check.form);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fireEvent.click(check);
+    const accepted = structuredClone(pending);
+    Object.assign(accepted.projects[0].tasks[0], { state: "working", access_state: "confirmed" });
+    fetch.mockResolvedValueOnce(reply(accepted));
+    fireEvent.submit(check.form);
+    await screen.findByText("Recipient confirmed access to this commit");
+    expect(JSON.parse(fetch.mock.lastCall[1].body)).toMatchObject({
+      action: "accept",
+      access_confirmed: true,
     });
   });
 });
