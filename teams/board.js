@@ -3,6 +3,7 @@ const by = (id) => document.getElementById(id);
 const board = by("board");
 const notice = by("notice");
 const signin = by("signin");
+const languageButtons = [...by("language").querySelectorAll("button[data-language]")];
 let key = "";
 let session = 0;
 let busy = false;
@@ -68,7 +69,7 @@ function reset() {
   latest = null;
   board.replaceChildren();
   board.inert = false;
-  by("language").disabled = false;
+  for (const button of languageButtons) button.disabled = false;
   signin.reset();
   signin.hidden = false;
   by("logout").hidden = true;
@@ -88,7 +89,9 @@ function renderLabels() {
   for (const node of document.querySelectorAll("[data-label]"))
     node.textContent = t(node.dataset.label);
   by("language").setAttribute("aria-label", t("Board language"));
-  by("language").value = language();
+  for (const button of languageButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.language === language()));
+  }
 }
 async function request(data, success = "", sourceForm) {
   if (busy) return;
@@ -99,7 +102,7 @@ async function request(data, success = "", sourceForm) {
     return;
   busy = true;
   board.inert = true;
-  by("language").disabled = true;
+  for (const button of languageButtons) button.disabled = true;
   const epoch = session;
   notice.textContent = t("Loading\u2026");
   try {
@@ -132,7 +135,7 @@ async function request(data, success = "", sourceForm) {
     if (epoch === session) {
       busy = false;
       board.inert = false;
-      by("language").disabled = false;
+      for (const button of languageButtons) button.disabled = false;
     }
   }
 }
@@ -313,17 +316,18 @@ by("logout").addEventListener("click", () => {
 
 setLanguage("system");
 renderLabels();
-by("language").addEventListener("change", () => {
-  const choice = by("language").value;
-  if (
-    hasDirty() &&
-    !window.confirm(t("Other forms have unsaved changes. Discard them and continue?"))
-  ) {
-    by("language").value = language();
-    return;
-  }
-  setLanguage(choice === "ar" ? "ar" : "en");
-  renderLabels();
-  notice.textContent = "";
-  if (latest) render(latest);
-});
+for (const button of languageButtons) {
+  button.addEventListener("click", () => {
+    const choice = button.dataset.language;
+    if (choice === language() || busy) return;
+    if (
+      hasDirty() &&
+      !window.confirm(t("Other forms have unsaved changes. Discard them and continue?"))
+    )
+      return;
+    setLanguage(choice === "ar" ? "ar" : "en");
+    renderLabels();
+    notice.textContent = "";
+    if (latest) render(latest);
+  });
+}

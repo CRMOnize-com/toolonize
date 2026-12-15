@@ -116,6 +116,16 @@ input[type="checkbox"] {
   accent-color: #9af0dd;
 }
 
-#language {
-  width: auto;
+.language-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.language-switch button {
+  color: #ebf2f8;
+  background: #0b1420;
+  border: 1px solid #657e8d;
+}
+.language-switch button[aria-pressed="true"] {
+  background: #9af0dd;
+  color: #0e2b28;
 }

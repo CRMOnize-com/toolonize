@@ -13,10 +13,11 @@
         <p data-label="Work and handoffs, without terminal monitoring."></p>
       </div>
       <div class="line">
-        <select id="language" aria-label="Board language">
-          <option value="en">English</option>
-          <option value="ar" lang="ar">العربية</option></select
-        ><button id="logout" data-label="Sign out of Teams" hidden></button>
+        <div id="language" class="language-switch" role="group" dir="ltr">
+          <button type="button" data-language="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-language="ar" lang="ar" aria-pressed="false">AR</button>
+        </div>
+        <button id="logout" data-label="Sign out of Teams" hidden></button>
       </div>
     </header>
     <form id="signin">

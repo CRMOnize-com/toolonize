@@ -42,9 +42,9 @@ describe("Teams pilot board", () => {
     vi.stubGlobal("confirm", confirm);
     document.body.innerHTML = new DOMParser().parseFromString(markup, "text/html").body.innerHTML;
     await import("./board.js");
-    fireEvent.change(screen.getByRole("combobox", { name: "Board language" }), {
-      target: { value: "en" },
-    });
+    expect(screen.getByRole("button", { name: "EN" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "AR" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "EN" }));
     fireEvent.change(screen.getByLabelText("Team access key"), {
       target: { value: "a".repeat(43) },
     });
@@ -57,11 +57,11 @@ describe("Teams pilot board", () => {
 
   it("renders English and Arabic from the shared catalog with the right direction", () => {
     expect(document.documentElement.dir).toBe("ltr");
+    expect(screen.getByRole("button", { name: "EN" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Finish task" })).toBeVisible();
-    fireEvent.change(screen.getByRole("combobox", { name: "Board language" }), {
-      target: { value: "ar" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "AR" }));
     expect(document.documentElement.lang).toBe("ar");
+    expect(screen.getByRole("button", { name: "AR" })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dir).toBe("rtl");
     expect(screen.getByRole("button", { name: "إنهاء المهمة" })).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(1);
